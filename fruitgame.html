@@ -1,0 +1,2951 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>🎯 لعبة الفواكه (مستوى + واجهة محسّنة)</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+<style>
+/* ---------- المتغيّرات العامة ---------- */
+:root{
+  /* --- هذا هو السطر الذي تم تعديله --- */
+  --bg-gradient: linear-gradient(135deg, #b87333, #8a5a44);
+  --accent:#fff;            /* لون النص/الحدود الأساسي (تم تغييره للأبيض ليتناسب مع الخلفية) */
+  --bg-card:rgba(0,0,0,0.2); /* لون الخلفية داخل الصناديق (تم تغييره ليكون أغمق قليلاً) */
+}
+
+/* ---------- الثيمات (تم تعديلها لتتناسب مع اللون النحاسي) ---------- */
+.theme-dark{
+  --bg-gradient: linear-gradient(135deg, #a0522d, #6b391e);
+  --accent:#ffeb3b;
+  --bg-card:rgba(0,0,0,0.3);
+}
+.theme-light{
+  --bg-gradient: linear-gradient(135deg, #e6b89c, #b87333);
+  --accent:#5d4037;
+  --bg-card:rgba(255,255,255,0.3);
+}
+
+/* ---------- Reset + body ---------- */
+*{box-sizing:border-box;margin:0;padding:0;}
+body{
+  background:var(--bg-gradient);
+  color:var(--accent);
+  font-family:'Cairo',sans-serif;
+  text-align:center;
+  user-select:none;
+  padding:10px; /* تقليل الـ padding العام */
+  min-height: 100vh;
+}
+/* إخفاء واجهة اللعبة افتراضيًا لمنع تخطي تسجيل الدخول */
+#gameContainer {
+    display: none;
+}
+
+/* ---------- عنوان اللعبة ---------- */
+#gameTitle{
+  font-weight:700;
+  font-size:2rem; /* تصغير حجم العنوان قليلاً */
+  margin-bottom:0.3rem;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  animation:titleRainbow 6s linear infinite;
+  text-shadow: 1px 1px 3px rgba(0,0,0,0.4); /* إضافة ظل للنص للوضوح */
+}
+#titleEmoji{font-size:2.2rem;margin-right:8px;transition:transform .3s;}
+#titleEmoji:hover{transform:rotate(15deg);}
+@keyframes titleRainbow{
+  0%{color:#ffd700;}
+  25%{color:#ff4500;}
+  50%{color:#00ff00;}
+  75%{color:#1e90ff;}
+  100%{color:#ffd700;}
+}
+
+/* ---------- شريط المستوى ---------- */
+#levelContainer{
+  margin-top:5px;
+  margin-bottom:8px; /* تقليل المسافة السفلية */
+  position:relative;
+}
+#levelInfo{
+  font-size:0.9rem; /* تصغير حجم خط المستوى */
+  font-weight:600;
+}
+.level-info-btn{
+  background:none;
+  border:none;
+  color:var(--accent);
+  font-size:1.1rem;
+  cursor:pointer;
+  margin-left:6px;
+  vertical-align:middle;
+}
+.progress-bar{
+  width:90%;max-width:250px;height:10px; /* تقليل ارتفاع الشريط */
+  background:rgba(255,215,0,.2);
+  border:1px solid gold;
+  border-radius:6px;
+  margin:4px auto;
+  overflow:hidden;
+  position:relative;
+}
+.progress-bar .progress{
+  height:100%;
+  background:gold;
+  width:0%;
+  transition:width .5s ease;
+}
+.progress-bar.vip-active{
+  border:2px solid #ffd700;
+  box-shadow:0 0 15px 5px rgba(255,215,0,0.6);
+  animation:vipGlow 2s infinite alternate;
+}
+.progress-bar.vip-active .progress{
+  background:linear-gradient(90deg, #ffd700, #ffed4e, #ffd700);
+  background-size:200% 100%;
+  animation:vipShimmer 1.5s infinite linear;
+}
+@keyframes vipGlow{
+  0%{box-shadow:0 0 15px 5px rgba(255,215,0,0.6);}
+  100%{box-shadow:0 0 25px 10px rgba(255,215,0,0.9);}
+}
+@keyframes vipShimmer{
+  0%{background-position:-200% 0;}
+  100%{background-position:200% 0;}
+}
+
+/* ---------- شريط أعلى (المستوى/الرصيد/المكافأة/المتتالية) ---------- */
+.top-bar{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:15px; /* تقليل الفجوة */
+  align-items:center;
+  margin-bottom:15px; /* تقليل المسافة السفلية */
+}
+.coin-display,
+.reward-box,
+.streak-box{
+  background:var(--bg-card);
+  padding:6px 10px; /* تقليل الـ padding */
+  border-radius:8px;
+  font-size:0.9rem; /* تصغير الخط */
+  border: 1px solid rgba(255,255,255,0.1); /* إضافة حد خفيف */
+}
+.coin-display{color:var(--accent);}
+.reward-box{color:#ffeb3b;}
+.streak-box{color:#ff6b6b;}
+
+/* ---------- صناديق الحظ ---------- */
+.gift-box-container {
+  margin: 10px 0; /* تقليل المسافة */
+}
+.gift-box-btn {
+  background: linear-gradient(135deg, #ff6b6b, #ff8e53);
+  color: white;
+  border: none;
+  padding: 6px 12px; /* تقليل الـ padding */
+  border-radius: 18px;
+  font-weight: 600;
+  font-size: 0.85rem; /* تصغير الخط */
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(255, 107, 107, 0.3);
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  overflow: hidden;
+}
+.gift-box-btn::before {
+  content: '🎁';
+  font-size: 1rem;
+  animation: bounce 2s infinite;
+}
+.gift-box-btn:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 5px 15px rgba(255, 107, 107, 0.4);
+}
+.gift-box-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+.gift-box-btn:disabled {
+  background: linear-gradient(135deg, #666, #888);
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+  opacity: 0.7;
+}
+@keyframes bounce {
+  0%, 20%, 50%, 80%, 100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-3px);
+  }
+  60% {
+    transform: translateY(-2px);
+  }
+}
+.gift-boxes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  max-width: 280px; /* تصغير العرض الأقصى */
+  margin: 10px auto;
+  padding: 0 10px;
+}
+.gift-box {
+  width: 55px; /* تصغير حجم الصندوق */
+  height: 55px; /* تصغير حجم الصندوق */
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+  box-shadow: 0 3px 15px rgba(0,0,0,0.3);
+  border: 2px solid rgba(255,255,255,0.3);
+  backdrop-filter: blur(5px);
+}
+.gift-box:hover:not(.opened) {
+  transform: translateY(-3px) scale(1.05);
+  box-shadow: 0 5px 20px rgba(0,0,0,0.4);
+}
+.gift-box.available {
+  animation: pulse 2s infinite;
+  border-color: #ffd700;
+  box-shadow: 0 3px 15px rgba(255,215,0,0.4);
+}
+.gift-box.opened {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: scale(0.9);
+}
+.gift-box::before {
+  content: '🎁';
+  font-size: 1.6rem; /* تصغير الإيموجي */
+  margin-bottom: 2px;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+}
+.gift-box .box-number {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  background: rgba(0,0,0,0.7);
+  color: white;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  font-size: 0.7rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255,255,255,0.5);
+}
+.gift-box .box-reward {
+  display: none;
+}
+.gift-box .countdown {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.8);
+  color: #ffd700;
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-size: 0.65rem;
+  white-space: nowrap;
+  border: 1px solid rgba(255,215,0,0.3);
+}
+
+/* ---------- الرصيد ومكافأة اليوم (أسفل المربع) ---------- */
+.bottom-info{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:10px; /* تقليل الفجوة */
+  margin:10px 0;
+}
+.bottom-info .coin-display,
+.bottom-info .reward-box{
+  font-size:0.7rem;               /* تصغير الخط */
+  padding:5px 7px;
+  line-height:1.2;
+}
+.bottom-info .label{
+  display:block;
+  font-weight:600;
+}
+
+/* ---------- أزرار إضافية (Theme | Share) ---------- */
+#themeSelect,
+#shareBtn{
+  background:var(--bg-card);
+  color:var(--accent);
+  border:1px solid var(--accent);
+  border-radius:6px;
+  font-size:0.9rem;
+  padding:4px 8px;
+  cursor:pointer;
+}
+#themeSelect:hover,
+#shareBtn:hover{background:rgba(0,0,0,.4);}
+
+/* ---------- VIP Button ---------- */
+.vip-btn{
+  background:linear-gradient(135deg, #ffd700, #ffeb3b);
+  color:#222;
+  border:none;
+  width:100%; /* تعديل العرض */
+  height:36px; /* تقليل الارتفاع */
+  border-radius:8px;
+  font-weight:bold;
+  font-size:0.75rem; /* تصغير الخط */
+  cursor:pointer;
+  transition:all 0.3s ease;
+  position:relative;
+  overflow:hidden;
+  margin: 5px auto;
+  display: block;
+}
+.vip-btn:hover{transform:scale(1.05);}
+.vip-btn.active{
+  background:linear-gradient(135deg, #ffd700, #ff8c00);
+  box-shadow:0 0 10px rgba(255,215,0,0.5);
+}
+.vip-btn.active::before{
+  content:'✨';
+  position:absolute;
+  top:-2px;
+  right:-2px;
+  font-size:0.6rem;
+  animation:sparkle 1.5s infinite;
+}
+@keyframes sparkle{
+  0%{transform:scale(1) rotate(0deg); opacity:1;}
+  50%{transform:scale(1.2) rotate(180deg); opacity:0.7;}
+  100%{transform:scale(1) rotate(360deg); opacity:1;}
+}
+
+/* ---------- زر الشحن ---------- */
+.recharge-btn{
+  background:linear-gradient(135deg, #4caf50, #66bb6a);
+  color:#fff;
+  border:none;
+  width:100%; /* تعديل العرض */
+  height:36px;
+  border-radius:8px;
+  font-weight:bold;
+  font-size:0.75rem;
+  cursor:pointer;
+  transition:all 0.3s ease;
+  position:relative;
+  overflow:hidden;
+  margin: 5px auto;
+  display: block;
+}
+.recharge-btn:hover{transform:scale(1.05);}
+.recharge-btn.soon{
+  background:linear-gradient(135deg, #888, #aaa);
+  cursor: not-allowed;
+}
+
+/* ---------- زر المتجر (بديل VIP) ---------- */
+.store-btn{
+  background:linear-gradient(135deg, #ffd700, #ffeb3b);
+  color:#222;
+  border:none;
+  width:65px;
+  height:36px;
+  border-radius:8px;
+  font-weight:bold;
+  font-size:0.75rem;
+  cursor:pointer;
+  transition:all 0.3s ease;
+  position:relative;
+  overflow:hidden;
+}
+.store-btn:hover{transform:scale(1.05);}
+
+/* ---------- أزرار الرهان ---------- */
+.bet-buttons{
+  display:flex;
+  justify-content:center;
+  gap:6px; /* تقليل الفجوة */
+  margin:10px 0 0;
+}
+.bet-btn{
+  background:var(--bg-card);
+  color:var(--accent);
+  border:2px solid var(--accent);
+  border-radius:8px;
+  font-size:0.8rem; /* تصغير الخط */
+  font-weight:bold;
+  width:55px; /* تصغير عرض الزر */
+  height:36px; /* تصغير ارتفاع الزر */
+  cursor:pointer;
+  transition:.2s;
+}
+.bet-btn.selected,
+.bet-btn:focus{
+  background:var(--accent);
+  color:#333; /* لون أغمق للنص عند الاختيار */
+  border-color:gold;
+  outline:none;
+}
+.bet-btn:hover{background:#ffeb3b;color:#111;}
+.bet-btn[disabled]{
+  opacity:.4;
+  cursor:not-allowed;
+}
+
+/* ---------- شبكة اللعبة ---------- */
+.grid-container{
+  display:grid;
+  grid-template-columns:repeat(3,70px); /* تصغير حجم الخانات */
+  grid-template-rows:repeat(3,70px); /* تصغير حجم الخانات */
+  gap:8px; /* تقليل الفجوة */
+  justify-content:center;
+  margin:8px auto 0;
+  position:relative;
+  background:rgba(0,0,0,.15);
+  padding:8px;
+  border-radius:12px;
+}
+
+.box{
+  background: linear-gradient(145deg, #ffdf4d, #ffd700); 
+  border: 2px solid #daa520; 
+  border-radius:8px;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  cursor:pointer;
+  font-weight:bold;
+  font-size:.8rem; 
+  color: #333; /* تم تغيير لون النص إلى داكن للوضوح */
+  position:relative;
+  overflow:hidden;
+  transition:background-color .3s,box-shadow .3s,transform .2s;
+  box-shadow: inset 0 -2px 4px rgba(0,0,0,0.2); /* إضافة ظل داخلي لإعطاء عمق */
+}
+
+.box .fruit-emoji {
+    font-size: 24px; 
+}
+
+.box .multiplier{
+  font-size:.7rem; 
+  margin-top:2px;
+}
+
+.box.vip-active{
+  border:2px solid #ffd700;
+  box-shadow:0 0 15px 5px rgba(255,215,0,0.6);
+  animation:vipGlow 2s infinite alternate;
+}
+.box.selected{
+  border-color:#fff !important; /* تغيير لون الحدود عند الاختيار للأبيض للوضوح */
+  transform:scale(1.05);
+  box-shadow: 0 0 15px 5px rgba(255, 255, 255, 0.7);
+}
+.box.winner{
+  background:#4caf50!important;
+  color:white!important;
+  box-shadow:0 0 15px 5px #4caf50aa;
+  animation:pulse .6s infinite alternate;
+}
+.box.winner-effect{
+  animation:winnerFlash .8s 2 alternate;
+  box-shadow:0 0 40px 16px #ffd700cc,0 0 0 8px #fff3!important;
+  transform:scale(1.15)!important;
+  border-color:gold!important;
+  z-index:30!important;
+}
+
+/* --- تعديل لون وحجم مبلغ الرهان --- */
+.box .count{
+  font-size:.65rem; /* تصغير حجم الخط */
+  font-weight:900;
+  color: #b87333; /* لون نحاسي */
+  background: rgba(0,0,0,0.4); /* خلفية سوداء شفافة */
+  padding:1px 5px;
+  border-radius:4px;
+  position:absolute;
+  top:4px;
+  right:4px;
+  border: 1px solid rgba(0,0,0,0.1);
+}
+/* ---------------------------------- */
+
+
+.empty-cell{
+  background:transparent;
+  border:none;
+  pointer-events:none;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:70px;
+  width:70px;
+  position:relative;
+}
+
+/* ---------- عدّاد الوقت (الرقم داخل الدائرة فقط) ---------- */
+.countdown-center{
+  font-size:1.6rem; /* تصغير حجم الرقم */
+  font-weight:bold;
+  color:var(--accent);
+  background:var(--bg-card);
+  border-radius:50%;
+  width:60px; /* تصغير الدائرة */
+  height:60px; /* تصغير الدائرة */
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border:3px solid var(--accent);
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%, -50%);
+  transition:all 0.3s ease;
+}
+.countdown-center.vip-active{
+  border:3px solid #ffd700;
+  box-shadow:0 0 15px 5px rgba(255,215,0,0.6);
+  animation:vipGlow 2s infinite alternate;
+}
+
+@keyframes pulse{to{transform:scale(1.05);}}
+@keyframes winnerFlash{
+  0%{box-shadow:0 0 40px 16px #ffd700cc,0 0 0 8px #fff3;}
+  50%{box-shadow:0 0 70px 32px #fffbe0,0 0 0 16px #fff7;}
+  100%{box-shadow:0 0 40px 16px #ffd700cc,0 0 0 8px #fff3;}
+}
+
+/* ---------- الإطار الذهبي ---------- */
+.gold-frame{
+  position:absolute;
+  width:74px; /* تعديل ليتناسب مع حجم الصندوق الجديد */
+  height:74px; /* تعديل ليتناسب مع حجم الصندوق الجديد */
+  border:4px solid gold;
+  border-radius:12px;
+  box-sizing:border-box;
+  pointer-events:none;
+  z-index:20;
+  box-shadow:0 0 18px 6px #ffd70099,0 0 0 4px #fff2;
+  display:none;
+  opacity:0;
+  transition:
+    left .18s cubic-bezier(.4,2,.6,1),
+    top .18s cubic-bezier(.4,2,.6,1),
+    opacity .1s ease-in-out,
+    transform .08s linear;
+}
+.gold-frame.active{display:block;opacity:1;}
+
+/* ---------- زر الكوينز المجاني ---------- */
+#addMillionBtn{
+  cursor:pointer;
+  background:#007bff;
+  border:none;
+  color:white;
+  font-weight:bold;
+  font-size:0.75rem;
+  width:65px;
+  height:36px;
+  border-radius:8px;
+  transition:background-color .3s;
+}
+#addMillionBtn:hover{background:#0056b3;}
+#addMillionBtn:disabled{
+  background:#666;
+  cursor:not-allowed;
+}
+
+/* ---------- زر السجل ---------- */
+.history-btn{
+  background:#ffd700;
+  color:#222;
+  border:none;
+  width:65px;
+  height:36px;
+  border-radius:8px;
+  font-weight:bold;
+  font-size:0.75rem;
+  cursor:pointer;
+  transition:background-color .3s;
+}
+.history-btn:hover{background:#ffed4e;}
+
+/* ---------- زر المتصدرين ---------- */
+.leaderboard-btn{
+  background:#4caf50;
+  color:#fff;
+  border:none;
+  width:65px;
+  height:36px;
+  border-radius:8px;
+  font-weight:bold;
+  font-size:0.75rem;
+  cursor:pointer;
+  transition:background-color .3s;
+}
+.leaderboard-btn:hover{background:#66bb6a;}
+
+/* ---------- نافذة السجل / المتصدرين (مستعملة لتظهر معلومات المستوى) ---------- */
+.history-modal{
+  display:none;
+  position:fixed;
+  top:0;left:0;
+  width:100%;height:100%;
+  background:rgba(0,0,0,.8);
+  z-index:2000;
+  justify-content:center;
+  align-items:center;
+}
+.history-content{
+  background: var(--bg-gradient); /* استخدام نفس خلفية اللعبة */
+  padding:15px; /* تقليل الـ padding */
+  border-radius:15px;
+  border:2px solid #ffd700;
+  max-width:500px;
+  width:90%;
+  max-height:85vh; /* تحديد أقصى ارتفاع */
+  overflow-y:auto;
+  position:relative;
+}
+.history-header{
+  color:#ffd700;
+  font-size:1.4rem; /* تصغير الخط */
+  font-weight:bold;
+  margin-bottom:15px;
+  text-align:center;
+}
+.close-btn{
+  position:absolute;
+  top:10px;
+  left:10px;
+  background:none;
+  border:none;
+  color:#ffd700;
+  font-size:1.5rem;
+  cursor:pointer;
+}
+.history-entry{
+  background:rgba(255,255,255,.1);
+  margin:8px 0;
+  padding:12px; /* تقليل الـ padding */
+  border-radius:8px;
+  border:1px solid rgba(255,215,0,.3);
+}
+.history-entry .fruit{font-size:1.4rem;margin-bottom:5px;}
+.history-entry .details{color:#ffd700;font-size:.85rem;}
+.history-entry .bet-amount{color:#ff6b6b;}
+.history-entry .win-amount{color:#4caf50;}
+.history-entry .time{color:#ccc;font-size:.7rem;margin-top:5px;}
+
+/* =========== شريط الفواكه الفائزة (CSS جديد) =========== */
+.win-history-container{
+  margin-top:15px;
+  padding:8px; /* تقليل الـ padding */
+  background:var(--bg-card);
+  border-radius:10px;
+  max-width:300px; /* تصغير العرض */
+  margin-left:auto;
+  margin-right:auto;
+  position:relative;
+  overflow:hidden;
+}
+.win-history{
+  display:flex;
+  gap:5px;
+  overflow-x:auto;
+  scroll-behavior:smooth;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+  padding:5px 0;
+}
+.win-history::-webkit-scrollbar{display:none;}
+
+/* التصميم الأساسي لكل الفواكه القديمة */
+.win-history div{
+  font-size:1.4rem; /* تصغير حجم الإيموجي */
+  min-width:32px; /* تصغير حجم الدائرة */
+  height:32px; /* تصغير حجم الدائرة */
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:gold;
+  position:relative;
+  border:1px solid rgba(255, 215, 0, 0.5);
+  border-radius:50%;
+  background: rgba(0,0,0,0.2);
+}
+
+/* التصميم الخاص بأحدث فاكهة فقط */
+.win-history div.latest-fruit{
+  animation:glowPulse 1.5s infinite alternate;
+  border:2px solid gold;
+  box-shadow:0 0 12px 4px gold; /* تقليل التوهج */
+  background: transparent;
+}
+
+@keyframes glowPulse{
+  from{box-shadow:0 0 12px 4px gold;transform:scale(1);}
+  to{box-shadow:0 0 20px 8px gold;transform:scale(1.1);}
+}
+/* ======================================================== */
+
+.scroll-btn{
+  position:absolute;
+  top:50%;
+  transform:translateY(-50%);
+  background:rgba(255,215,0,.2);
+  border:1px solid gold;
+  color:gold;
+  width:22px;
+  height:22px;
+  border-radius:50%;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:10px;
+  z-index:10;
+}
+.scroll-btn:hover{background:rgba(255,215,0,.4);}
+.scroll-btn.left{right:5px;}
+.scroll-btn.right{left:5px;}
+
+/* ---------- Popup (الإشعارات) ---------- */
+.popup{
+  position:fixed;
+  bottom:60px;
+  left:50%;
+  transform:translateX(-50%);
+  background:#222;
+  padding:8px 15px; /* تقليل الـ padding */
+  border-radius:10px;
+  color:#fff;
+  font-size:0.9rem; /* تصغير الخط */
+  box-shadow:0 0 10px black;
+  display:none;
+  z-index:999;
+}
+.popup.win{background:#4caf50;}
+.popup.lose{background:#e53935;}
+
+/* ---------- استجابة للهواتف الصغيرة ---------- */
+@media (max-width:360px){
+  .grid-container{
+    grid-template-columns:repeat(3,60px);
+    grid-template-rows:repeat(3,60px);
+  }
+  .empty-cell, .box {
+    width: 60px;
+    height: 60px;
+  }
+  .gold-frame {
+      width: 64px;
+      height: 64px;
+  }
+  .countdown-center {
+      width: 50px;
+      height: 50px;
+      font-size: 1.4rem;
+  }
+  .bet-btn {
+      width: 50px;
+      font-size: 0.7rem;
+  }
+  #gameTitle {
+      font-size: 1.8rem;
+  }
+}
+
+/* ---------- تحسينات عامة للـ select ---------- */
+select{
+  appearance:none;
+  -webkit-appearance:none;
+  -moz-appearance:none;
+  background:var(--bg-card);
+  color:var(--accent);
+  border:1px solid var(--accent);
+  border-radius:6px;
+  padding:4px 8px;
+}
+
+/* ---------- زر الإعدادات الصغير ---------- */
+.settings-btn{
+  position:fixed;
+  top:15px;
+  left:15px;
+  background:linear-gradient(135deg, #4caf50, #66bb6a);
+  color:white;
+  border:none;
+  padding:4px 8px;
+  border-radius:12px;
+  font-size:0.7rem;
+  font-weight:bold;
+  cursor:pointer;
+  box-shadow:0 2px 6px rgba(76, 175, 80, 0.3);
+  transition:all 0.3s ease;
+  z-index:1000;
+  min-width:45px;
+}
+.settings-btn:hover{
+  transform:scale(1.1);
+  box-shadow:0 3px 10px rgba(76, 175, 80, 0.4);
+}
+.settings-btn:active{
+  transform:scale(0.95);
+}
+
+/* ---------- أسلوب لنافذة التحويلات والمتجر ---------- */
+.transfers-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tab-buttons {
+  display: flex;
+  justify-content: space-around;
+  margin-bottom: 15px;
+  border-bottom: 2px solid rgba(255,215,0,0.2);
+  padding-bottom: 8px;
+}
+
+.tab-btn {
+  background: none;
+  color: rgba(255,255,255,0.6); /* تعديل لون التبويب غير النشط */
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 8px 12px;
+  border-radius: 0;
+  font-weight: bold;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.3s;
+  flex: 1;
+  margin: 0 5px;
+}
+
+.tab-btn.active {
+  color: #ffd700;
+  border-bottom-color: #ffd700;
+}
+
+.tab-btn:hover {
+  color: #ffed4e;
+}
+
+.tab-content {
+  flex-grow: 1;
+  overflow-y: auto;
+  background: rgba(255,255,255,.05);
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.transfer-entry {
+  background: rgba(0,0,0,.2);
+  margin: 8px 0;
+  padding: 10px;
+  border-radius: 6px;
+  text-align: right;
+}
+
+.transfer-entry p {
+  margin: 4px 0;
+  font-size: 0.8rem;
+  color: #ffd700;
+}
+
+/* --- تعديلات الـ ID المؤقت --- */
+
+/* 1. تحديد اللون الافتراضي للـ ID ليكون أبيض */
+#userIdDisplay {
+  color: white; /* اللون الأبيض الثابت للـ ID الأصلي */
+  transition: color 0.5s ease; /* تأثير انتقال ناعم عند العودة للون الأبيض */
+}
+
+/* 2. إنشاء حركة تغيير الألوان */
+@keyframes rainbow-text {
+  0%   { color: #ff6b6b; } /* أحمر */
+  25%  { color: #ffa07a; } /* برتقالي فاتح */
+  50%  { color: #ffd700; } /* ذهبي */
+  75%  { color: #ffeb3b; } /* أصفر */
+  100% { color: #ff6b6b; } /* العودة إلى الأحمر */
+}
+
+/* 3. تطبيق الحركة على الـ ID المؤقت عند تفعيله */
+.temporary-id-active {
+  animation: rainbow-text 2s linear infinite;
+  font-weight: bold; /* جعله أكثر بروزًا */
+}
+
+</style>
+</head>
+
+<body>
+<button class="settings-btn" id="settingsBtn">⚙️</button>
+
+<div id="gameContainer">
+    <h1 id="gameTitle">لعبة الفواكه <span id="titleEmoji">🍎</span></h1>
+
+    <div class="top-bar" id="topBar">
+      <div id="levelContainer">
+        <span id="levelInfo">المستوى: 1</span>
+        <button id="levelInfoBtn" class="level-info-btn" title="معلومات المستوى">❓</button>
+        <div class="progress-bar"><div class="progress"></div></div>
+      </div>
+
+      <button id="giftBoxBtn" class="gift-box-btn">🎁 صناديق الحظ</button>
+
+    </div>
+
+    <div class="grid-container" id="grid"></div>
+
+    <div class="bet-buttons" id="betButtons">
+      <button class="bet-btn" data-value="100">100</button>
+      <button class="bet-btn" data-value="1000">1000</button>
+      <button class="bet-btn" data-value="20000">20k</button>
+      <button class="bet-btn" data-value="50000">50k</button>
+      <button class="bet-btn" data-value="100000">100k</button>
+    </div>
+
+    <div class="bottom-info" id="bottomInfo">
+      <div class="coin-display"><span class="label">رصيدك:</span><br><span id="coins">0</span> 🪙</div>
+      <div class="reward-box"><span class="label">مكافأة اليوم:</span><br><span id="dailyReward">0</span> 🪙</div>
+      <div class="vip-display" id="vipDisplay" style="display:none; background:rgba(255,215,0,.2); padding:5px 7px; border-radius:8px; font-size:0.7rem; color:#ffd700; border:1px solid gold; line-height:1.2;">
+        <span class="label">VIP:</span><br><span id="vipTimer">0 يوم 0 ساعة 0 دقيقة</span>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:center; gap:8px; margin-top:10px;">
+      <button id="transfersBtn" title="عرض تاريخ التحويلات" class="history-btn" style="width: 65px; font-size: 0.7rem;">
+        🪙 تحويل
+      </button>
+      <button id="storeBtn" class="store-btn">متجر</button>
+      <button class="history-btn" onclick="showHistory()">📋 سجل</button>
+      <button class="leaderboard-btn" onclick="showLeaderboard()">🏆 متصدرين</button>
+    </div>
+
+    <div id="popup" class="popup"></div>
+
+    <div class="win-history-container">
+      <button class="scroll-btn left">‹</button>
+      <button class="scroll-btn right">›</button>
+      <div class="win-history" id="winHistory"></div>
+    </div>
+</div> <div id="historyModal" class="history-modal">
+  <div class="history-content">
+    <button class="close-btn" onclick="closeHistory()">✕</button>
+    <div class="history-header">سجل الفوز</div>
+    <div id="historyList"></div>
+  </div>
+</div>
+
+<div id="levelModal" class="history-modal">
+  <div class="history-content">
+    <button class="close-btn" onclick="closeLevelModal()">✕</button>
+    <div class="history-header">معلومات المستوى</div>
+    <div id="levelDetails"></div>
+  </div>
+</div>
+
+<div id="leaderboardModal" class="history-modal">
+  <div class="history-content">
+    <button class="close-btn" onclick="closeLeaderboard()">✕</button>
+    <div class="history-header">🏆 المتصدرين</div>
+    <div id="leaderboardList"></div>
+  </div>
+</div>
+
+<div id="settingsModal" class="history-modal">
+  <div class="history-content">
+    <button class="close-btn" onclick="closeSettings()">✕</button>
+    <div class="history-header">إعدادات</div>
+    <div style="text-align:center; padding:10px;">
+      <div id="userNameDisplay" style="display:block; margin-bottom:10px; font-size:1rem; color:#ffd700;">اسم المستخدم: </div>
+      <div id="userIdDisplay" style="display:inline-block; margin-bottom:10px; font-size:1rem;">ID: </div>
+      <button onclick="copyUserId()" style="background: none; border: none; color: #ffd700; cursor: pointer; font-size: 1rem; margin-left: 5px;">📋</button>
+      <label for="soundToggle" style="display:block; margin-bottom:10px; font-size:1rem; color:#ffd700;">تفعيل الصوت:</label>
+      <input type="checkbox" id="soundToggle" checked>
+      <button id="linkGoogleBtn" style="background: #4285F4; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer; margin-top: 10px;">ربط بحساب جوجل</button>
+      <button id="linkFacebookBtn" style="background: #1877F2; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer; margin-top: 10px;">ربط بحساب فيسبوك</button>
+      <button id="linkPhoneBtn" style="background: #34A853; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer; margin-top: 10px;">ربط برقم الهاتف</button>
+      
+      <button id="groupCallBtn" style="background: #8e44ad; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer; margin-top: 10px;">📞 مكالمة صوتية جماعية</button>
+      
+      <button id="logoutBtn" style="background: #e53935; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer; margin-top: 20px;">تسجيل الخروج</button>
+    </div>
+  </div>
+</div>
+
+<div id="transferModal" class="history-modal" style="display: none;">
+  <div class="history-content">
+    <button class="close-btn" onclick="closeTransferModal()">✕</button>
+    <div class="history-header">تحويل أموال</div>
+    <input type="text" id="recipientId" placeholder="ID الحساب المستلم" style="width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ffd700; background: rgba(0,0,0,0.3); color: #fff;">
+    <input type="number" id="transferAmount" placeholder="المبلغ المراد تحويله" style="width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ffd700; background: rgba(0,0,0,0.3); color: #fff;">
+    <button onclick="performTransfer()" style="background: #4caf50; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer;">تحويل</button>
+  </div>
+</div>
+
+<div id="loginModal" class="history-modal" style="display: none;">
+  <div class="history-content">
+    <div class="history-header">تسجيل الدخول</div>
+    <input type="text" id="loginUsername" placeholder="اسم المستخدم" style="width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ffd700; background: rgba(0,0,0,0.3); color: #fff;">
+    <input type="password" id="loginPassword" placeholder="كلمة المرور" style="width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ffd700; background: rgba(0,0,0,0.3); color: #fff;">
+    <button onclick="loginUser()" style="background: #4caf50; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer;">تسجيل الدخول</button>
+    <button onclick="showRegisterModal()" style="background: #007bff; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer; margin-top: 10px;">إنشاء حساب</button>
+  </div>
+</div>
+
+<div id="registerModal" class="history-modal" style="display: none;">
+  <div class="history-content">
+    <div class="history-header">إنشاء حساب</div>
+    <input type="text" id="registerUsername" placeholder="اسم المستخدم" style="width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ffd700; background: rgba(0,0,0,0.3); color: #fff;">
+    <input type="password" id="registerPassword" placeholder="كلمة المرور" style="width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ffd700; background: rgba(0,0,0,0.3); color: #fff;">
+    <input type="password" id="registerConfirmPassword" placeholder="تأكيد كلمة المرور" style="width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ffd700; background: rgba(0,0,0,0.3); color: #fff;">
+    <button onclick="registerUser()" style="background: #4caf50; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer;">إنشاء الحساب</button>
+    <button onclick="showLoginModal()" style="background: #007bff; color: white; border: none; padding: 10px; width: 100%; border-radius: 5px; cursor: pointer; margin-top: 10px;">عودة إلى تسجيل الدخول</button>
+  </div>
+</div>
+
+<div id="storeModal" class="history-modal">
+  <div class="history-content">
+    <button class="close-btn" onclick="closeStore()">✕</button>
+    <div class="history-header">متجر</div>
+    <div class="tab-buttons">
+      <button class="tab-btn active" onclick="showStoreTab('vip')">💎 VIP</button>
+      <button class="tab-btn" onclick="showStoreTab('coins')">🪙 كوينز</button>
+      <button class="tab-btn" onclick="showStoreTab('id')">🆔 ID مؤقت</button>
+    </div>
+
+    <div id="vipStoreContent" class="tab-content" style="display: block;">
+      <p style="margin-bottom: 15px;">احصل على ميزات حصرية وتسريع لترقية مستواك!</p>
+      <button id="vip1DayBtn" class="vip-btn">VIP 1 يوم - 500,000 🪙</button>
+      <button id="vip3DaysBtn" class="vip-btn">VIP 3 أيام - 1,400,000 🪙</button>
+      <button id="vip7DaysBtn" class="vip-btn">VIP 7 أيام - 2,800,000 🪙</button>
+      <button id="vipMonthBtn" class="vip-btn">VIP شهر - 11,000,000 🪙</button>
+    </div>
+
+    <div id="coinsStoreContent" class="tab-content" style="display: none;">
+       <p style="margin-bottom: 15px;">شحن رصيدك للمزيد من اللعب والمرح!</p>
+      <button id="recharge100kBtn" class="recharge-btn soon">100,000 كوينز - قريباً</button>
+      <button id="recharge500kBtn" class="recharge-btn soon">500,000 كوينز - قريباً</button>
+      <button id="recharge1mBtn" class="recharge-btn soon">1,000,000 كوينز - قريباً</button>
+    </div>
+
+    <div id="idStoreContent" class="tab-content" style="display: none; text-align: center;">
+      <p style="margin-bottom: 15px;">اشترِ ID مميز مؤقت لمدة يوم واحد مقابل 10,000,000 🪙</p>
+      <input type="number" id="tempIdInput" placeholder="أدخل الـ ID الجديد" style="width: 80%; padding: 10px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ffd700; background: rgba(0,0,0,0.3); color: #fff; text-align: center;">
+      <button id="purchaseTempIdBtn" onclick="purchaseTemporaryId()" style="background: #4caf50; color: white; border: none; padding: 10px; width: 80%; border-radius: 5px; cursor: pointer;">شراء</button>
+    </div>
+  </div>
+</div>
+<div id="transfersModal" class="history-modal" style="display: none;">
+  <div class="history-content transfers-content">
+    <button class="close-btn" onclick="closeTransfersModal()">✕</button>
+    <div class="history-header">تاريخ التحويلات</div>
+    
+    <button id="transferBtn" style="background: #007bff; color: white; border: none; padding: 10px; width: 80%; margin: 0 auto 20px; border-radius: 5px; cursor: pointer; font-size: 1rem; display: block;">
+        تحويل كوينز
+    </button>
+    
+    <div class="tab-buttons">
+      <button class="tab-btn active" onclick="showTab('sent')">المرسل إليه</button>
+      <button class="tab-btn" onclick="showTab('received')">المستلم</button>
+    </div>
+    <div class="tab-content" id="sentTab"></div>
+    <div class="tab-content" id="receivedTab" style="display: none;"></div>
+  </div>
+</div>
+
+<audio id="winSound" preload="auto" src="https://assets.mixkit.co/sfx/preview/mixkit-video-game-win-2016.mp3"></audio>
+<audio id="loseSound" preload="auto" src="https://assets.mixkit.co/sfx/preview/mixkit-player-losing-or-failing-2042.mp3"></audio>
+<audio id="betSound" preload="auto" src="https://assets.mixkit.co/sfx/preview/mixkit-game-coin-fall-1994.mp3"></audio>
+<audio id="moveSound" preload="auto" src="https://assets.mixkit.co/sfx/preview/mixkit-Interface-select-2538.mp3"></audio>
+<script>
+// Your web app's Firebase configuration (Corrected)
+const firebaseConfig = {
+    apiKey: "AIzaSyDUTKCRunAmiQK-x3dUAjtzxJGlBeAyN8Q",
+    authDomain: "fruit-game-project.firebaseapp.com",
+    databaseURL: "https://fruit-game-project-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "fruit-game-project",
+    storageBucket: "fruit-game-project.firebasestorage.app",
+    messagingSenderId: "350593277458",
+    appId: "1:350593277458:web:231bcb446987524f2482cb"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.database();
+
+// ==== أضف هذا الكود لكشف الأخطاء ====
+window.onerror = function(message, source, lineno, colno, error) {
+  alert("!! حدث خطأ\n" + 
+        "Message: " + message + "\n" +
+        "Line: " + lineno);
+  return true;
+};
+// ===================================
+
+/* ---------- إعداد المتغيّرات العامة ---------- */
+const STORAGE_KEYS = {
+  currentUserId: 'currentUserId'
+};
+
+/* ---------- القيم المتغيرة ---------- */
+let coins = 0;
+let totalEarned = 0;
+let dailyProfit = 0;
+let freeCoinsUsed = 0;
+let loginStreak = 0;
+let winHistory = [];
+let winHistoryDetails = [];
+let sentTransfers = [];
+let receivedTransfers = [];
+let vipActive = false;
+let vipExpiry = 0;
+let soundEnabled = true;
+
+let currentUser = null;
+
+/* ---------- إعداد اللعبة الأساسي ---------- */
+const betValues = [100,1000,20000,50000,100000];
+const multipliers = [5,5,5,5,45,10,15,25];
+const fruitEmojis = ["🍇","🍌","🍓","🍊","🥝","🍎","🍉","🍍"];
+const weights = [40,40,40,40,1,25,12,8];
+
+const positions = [0,1,2,3,-1,4,5,6,7];
+
+const grid = document.getElementById('grid');
+const coinsEl = document.getElementById('coins');
+const dailyRewardEl = document.getElementById('dailyReward');
+
+const popup = document.getElementById('popup');
+const winHistoryEl = document.getElementById('winHistory');
+const betButtons = document.getElementById('betButtons');
+
+// عناصر الصوت الجديدة
+const winSound = document.getElementById('winSound');
+const loseSound = document.getElementById('loseSound');
+const betSound = document.getElementById('betSound');
+const moveSound = document.getElementById('moveSound');
+
+
+/* ---------- توليد مستويات (1‑100) ---------- */
+function getAllowedBets(level){
+  const unlockCount = Math.min(Math.floor((level-1)/10)+2, betValues.length);
+  return betValues.slice(0, unlockCount);
+}
+function bgForLevel(lvl){
+  const hue = (lvl * 30) % 360;
+  const hue2 = (hue + 45) % 360;
+  return `linear-gradient(135deg, hsl(${hue},70%,40%), hsl(${hue2},70%,50%))`;
+}
+function generateLevels(){
+  const levels=[];
+  const base = 10000;
+  const factor = 1.5;
+  for(let i=1;i<=100;i++){
+    let min,max;
+    if(i===1){
+      min = 0; max = base-1;
+    }else{
+      min = Math.floor(base * Math.pow(factor,i-2));
+      max = Math.floor(base * Math.pow(factor,i-1)) - 1;
+    }
+    if(i===100) max = Infinity;
+    levels.push({
+      level:i,
+      min,
+      max,
+      bg:bgForLevel(i),
+      allowedBets:getAllowedBets(i)
+    });
+  }
+  return levels;
+}
+let levelThresholds = generateLevels();
+
+/* ---------- القيم المتغيرة ---------- */
+let selectedBets = Array(multipliers.length).fill(0).map(()=>[]);
+let boxes = Array(multipliers.length);
+let countdown = 30;
+let countdownInterval = null;
+let spinning = false;
+let goldFrameEl = null;
+let betValue = 100;
+let previousLevel = 1;
+let currentGiftBox = 0;
+let giftBoxInterval = null;
+let lastGiftBox = 0;
+let lastGiftTime = 0;
+
+/* ---------- فحص بداية اليوم ---------- */
+function checkNewDay(){
+  const today = new Date().toDateString();
+  const stored = localStorage.getItem('lastDay');
+  if(stored !== today){
+    localStorage.setItem('lastDay', today);
+    freeCoinsUsed = 0;
+    dailyProfit = 0;
+    updateDailyRewardDisplay();
+    return true;
+  }
+  return false;
+}
+checkNewDay();
+
+/* ---------- استرجاع/تحويل اسم اللاعب ---------- */
+async function getUserByUsername(username) {
+  const snapshot = await db.ref('usernames/' + username).once('value');
+  const id = snapshot.val();
+  if (!id) return null;
+  const userSnap = await db.ref('users/' + id).once('value');
+  return userSnap.val();
+}
+
+async function userExists(username) {
+  const snapshot = await db.ref('usernames/' + username).once('value');
+  return snapshot.exists();
+}
+
+/* ---------- إنشاء حساب ---------- */
+async function registerUser() {
+  const username = document.getElementById('registerUsername').value.trim();
+  const password = document.getElementById('registerPassword').value.trim();
+  const confirmPassword = document.getElementById('registerConfirmPassword').value.trim();
+
+  if (!username || !password || !confirmPassword) {
+    showPopup('الرجاء ملء جميع الحقول!', 'lose');
+    return;
+  }
+  if (password !== confirmPassword) {
+    showPopup('كلمات المرور غير متطابقة!', 'lose');
+    return;
+  }
+  if (await userExists(username)) {
+    showPopup('اسم المستخدم موجود بالفعل!', 'lose');
+    return;
+  }
+
+  const id = Math.floor(1000000 + Math.random() * 9000000);
+
+  const idExistsSnap = await db.ref('displayIds/' + id).once('value');
+  if (idExistsSnap.exists()) {
+      return registerUser();
+  }
+
+  const newUser = {
+    id, // Permanent, internal ID
+    username,
+    password,
+    coins: 1000,
+    totalEarned: 0,
+    dailyProfit: 0,
+    freeCoinsUsed: 0,
+    winHistoryDetails: [],
+    loginStreak: 0,
+    lastVisit: new Date().toISOString(),
+    lastGiftBox: 0,
+    lastGiftTime: 0,
+    vipActive: false,
+    vipExpiry: 0,
+    soundEnabled: true,
+    sentTransfers: [],
+    receivedTransfers: [],
+    displayId: id, // Initially, displayId is the same as the permanent id
+    tempIdExpiry: null,
+  };
+
+  const updates = {};
+  updates['users/' + id] = newUser;
+  updates['usernames/' + username] = id;
+  updates['displayIds/' + id] = id;
+  await db.ref().update(updates);
+
+  showPopup(`تم إنشاء الحساب بنجاح! ID: ${id}`, 'win');
+  showLoginModal();
+}
+
+/* ---------- تسجيل الدخول ---------- */
+async function loginUser() {
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value.trim();
+
+  if (!username || !password) {
+    showPopup('الرجاء ملء جميع الحقول!', 'lose');
+    return;
+  }
+
+  const user = await getUserByUsername(username);
+
+  if (!user || user.password !== password) {
+    showPopup('اسم المستخدم أو كلمة المرور غير صحيحة!', 'lose');
+    return;
+  }
+
+  // ملاحظة: لم نعد بحاجة للتحقق من انتهاء الصلاحية هنا
+  // لأن الـ Cloud Function ستقوم بذلك بشكل دوري وموثوق
+  // await checkTempIdExpiry(user); 
+
+  const updatedUserSnap = await db.ref('users/' + user.id).once('value');
+  const finalUser = updatedUserSnap.val();
+
+  currentUser = finalUser;
+  localStorage.setItem(STORAGE_KEYS.currentUserId, finalUser.id);
+
+  loadUserData(finalUser);
+  
+  // لم نعد بحاجة لتشغيل المدقق من طرف المتصفح
+  // startTempIdExpiryChecker();
+
+  document.getElementById('loginModal').style.display = 'none';
+  // إظهار واجهة اللعبة بعد تسجيل الدخول
+  document.getElementById('gameContainer').style.display = 'block';
+  showPopup(`مرحباً ${username}!`, 'win');
+  initializeGame();
+
+  db.ref('users/' + currentUser.id).on('value', (snap) => {
+    const updatedUser = snap.val();
+    if (updatedUser) {
+      loadUserData(updatedUser);
+      updateCoinsDisplay();
+      updateDailyRewardDisplay();
+      updateLevelInfo();
+      updateVIPDisplay();
+      updateUserNameDisplay();
+    }
+  });
+}
+
+// لم نعد بحاجة لهذه الدالة هنا، لأن الخادم سيقوم بالمهمة
+/*
+async function checkTempIdExpiry(user) {
+    if (user && user.tempIdExpiry && Date.now() > user.tempIdExpiry) {
+        console.log("Temporary ID expired for user:", user.id);
+        const updates = {};
+        updates[`/displayIds/${user.displayId}`] = null;
+        updates[`/displayIds/${user.id}`] = user.id;
+        updates[`/users/${user.id}/displayId`] = user.id;
+        updates[`/users/${user.id}/tempIdExpiry`] = null;
+
+        await db.ref().update(updates);
+        showPopup('انتهت صلاحية الـ ID المؤقت الخاص بك!', 'win');
+    }
+}
+*/
+
+function loadUserData(user) {
+  coins = user.coins || 1000;
+  totalEarned = user.totalEarned || 0;
+  dailyProfit = user.dailyProfit || 0;
+  freeCoinsUsed = user.freeCoinsUsed || 0;
+  winHistoryDetails = user.winHistoryDetails || [];
+  loginStreak = user.loginStreak || 0;
+  lastGiftBox = user.lastGiftBox || 0;
+  lastGiftTime = user.lastGiftTime || 0;
+  vipActive = user.vipActive || false;
+  vipExpiry = user.vipExpiry || 0;
+  soundEnabled = user.soundEnabled !== false;
+  sentTransfers = user.sentTransfers || [];
+  receivedTransfers = user.receivedTransfers || [];
+  currentUser.displayId = user.displayId || user.id;
+  currentUser.tempIdExpiry = user.tempIdExpiry || null;
+  updateUserNameDisplay();
+}
+
+async function saveUserData() {
+  if (!currentUser) return;
+
+  await db.ref('users/' + currentUser.id).update({
+    coins,
+    totalEarned,
+    dailyProfit,
+    freeCoinsUsed,
+    winHistoryDetails,
+    loginStreak,
+    lastVisit: new Date().toISOString(),
+    lastGiftBox,
+    lastGiftTime,
+    vipActive,
+    vipExpiry,
+    soundEnabled,
+    sentTransfers,
+    receivedTransfers
+  });
+}
+
+/* ---------- عرض نافذة تسجيل الدخول/إنشاء حساب ---------- */
+function showRegisterModal() {
+  document.getElementById('loginModal').style.display = 'none';
+  document.getElementById('registerModal').style.display = 'flex';
+}
+
+function showLoginModal() {
+  document.getElementById('registerModal').style.display = 'none';
+  document.getElementById('loginModal').style.display = 'flex';
+}
+
+/* ---------- لوحة المتصدرين ---------- */
+async function updateLeaderboard(score){
+  if (!currentUser) return;
+  const name = currentUser.username || 'غير معروف';
+  const entry = {name, score, date:new Date().toISOString()};
+  const boardSnap = await db.ref('leaderboard').once('value');
+  let board = boardSnap.val() || [];
+  board.push(entry);
+  board.sort((a,b)=>b.score-a.score);
+  board = board.slice(0,5);
+  await db.ref('leaderboard').set(board);
+}
+async function showLeaderboard(){
+  const modal = document.getElementById('leaderboardModal');
+  const list  = document.getElementById('leaderboardList');
+  const boardSnap = await db.ref('leaderboard').once('value');
+  const board = boardSnap.val() || [];
+  if(board.length===0){
+    list.innerHTML = '<p style="color:#ffd700; text-align:center;">لا توجد نتائج بعد.</p>';
+  }else{
+    list.innerHTML = board.map((p,i)=>`
+      <div class="history-entry">
+        <div class="fruit"><strong>#${i+1} – ${p.name}</strong></div>
+        <div class="details">
+          <div class="win-amount">النتيجة: ${p.score.toLocaleString('ar-EG')} 🪙</div>
+          <div class="time">${new Date(p.date).toLocaleString('ar-EG')}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+  modal.style.display='flex';
+}
+function closeLeaderboard(){
+  document.getElementById('leaderboardModal').style.display='none';
+}
+
+/* ---------- اختيار الثيم ---------- */
+function applyTheme(theme){
+  const className = (theme === 'default') ? '' : `theme-${theme}`;
+  document.documentElement.className = className;
+  localStorage.setItem('fruitTheme', theme);
+}
+function loadTheme(){
+  const saved = localStorage.getItem('fruitTheme') || 'default';
+  applyTheme(saved);
+}
+loadTheme();
+
+/* ---------- دالة لإنشاء sampler باستخدام Alias Method ---------- */
+function createAliasSampler(weights) {
+  const n = weights.length;
+  const prob = new Array(n).fill(0);
+  const alias = new Array(n).fill(0);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const avg = sum / n;
+
+  const small = [];
+  const large = [];
+  const scaledWeights = weights.slice();
+
+  for (let i = 0; i < n; i++) {
+    if (scaledWeights[i] >= avg) {
+      large.push(i);
+    } else {
+      small.push(i);
+    }
+  }
+
+  while (small.length && large.length) {
+    const l = small.pop();
+    const g = large.pop();
+    prob[l] = scaledWeights[l] / avg;
+    alias[l] = g;
+    scaledWeights[g] = scaledWeights[g] + scaledWeights[l] - avg;
+    if (scaledWeights[g] < avg) {
+      small.push(g);
+    } else {
+      large.push(g);
+    }
+  }
+
+  for (let i of large.concat(small)) {
+    prob[i] = 1;
+  }
+
+  return function() {
+    const i = Math.floor(Math.random() * n);
+    return Math.random() < prob[i] ? i : alias[i];
+  };
+}
+
+/* ---------- خوارزمية اختيار الفاكهة المتقدمة (محسنة بـ Alias Method) ---------- */
+function advancedRandom(weightsArray, history, betAmounts) {
+  let adjusted = [...weightsArray];
+
+  const recentWins = history.slice(-3);
+  recentWins.forEach(f=>{
+    const idx = fruitEmojis.indexOf(f);
+    if(idx!==-1) adjusted[idx] *= 0.8;
+  });
+
+  const cycleLen = 8;
+  const recentHist = history.slice(-cycleLen);
+  const counts = new Array(cycleLen).fill(0);
+  recentHist.forEach(f=>{
+    const idx = fruitEmojis.indexOf(f);
+    if(idx!==-1) counts[idx]++;
+  });
+  const maxCount = Math.max(...counts);
+  if(maxCount>0){
+    adjusted = adjusted.map((w,i)=> w * (1 + (0.5 - counts[i]/maxCount)));
+  }
+
+  const hour = new Date().getHours();
+  if(hour>=18 && hour<=22){
+    adjusted = adjusted.map((w,i)=> i===4 ? w*1.2 : w);
+  }
+
+  const sampler = createAliasSampler(adjusted);
+  return sampler();
+}
+
+/* ---------- بناء الشبكة ---------- */
+function createGrid(){
+  grid.innerHTML="";
+  boxes = Array(multipliers.length);
+  selectedBets = Array(multipliers.length).fill(0).map(()=>[]);
+  for(let i=0;i<9;i++){
+    if(positions[i]===-1){
+      const countdownCell=document.createElement('div');
+      countdownCell.className='empty-cell';
+      countdownCell.innerHTML=`<div class="countdown-center"><span id="countdownNum">${countdown}</span></div>`;
+      grid.appendChild(countdownCell);
+    }else{
+      const idx = positions[i];
+      const box=document.createElement('div');
+      box.className='box';
+      box.dataset.index=idx;
+      box.tabIndex=0;
+      box.innerHTML=`
+        <div class="fruit-emoji">${fruitEmojis[idx]}</div>
+        <small class="count"></small>
+        <div class="multiplier">×${multipliers[idx]}</div>
+      `;
+      box.onclick=()=>{ placeBet(idx); };
+      box.addEventListener('keydown',e=>{
+        if(e.key==="Enter"||e.key===" "){
+          e.preventDefault();
+          placeBet(idx);
+        }
+      });
+      boxes[idx]=box;
+      grid.appendChild(box);
+    }
+  }
+}
+
+/* ---------- وضع رهان (مشاركة الكود) ---------- */
+function placeBet(idx){
+  if(spinning || countdown <= 0) {
+    if (countdown <= 0) {
+      showPopup("انتهى الوقت! انتظر الجولة التالية.","lose");
+    }
+    return;
+  }
+  if(coins<betValue){
+    showPopup("رصيدك غير كافي!","lose");
+    return;
+  }
+  const occupiedBoxes = selectedBets.filter(arr=>arr.length>0).length;
+  if(occupiedBoxes>=6 && selectedBets[idx].length===0){
+    showPopup("يمكنك اختيار 6 صناديق فقط!","lose");
+    return;
+  }
+  selectedBets[idx].push(betValue);
+  coins-=betValue;
+  saveUserData();
+  updateCoinsDisplay();
+  updateBoxes();
+  playBetSound();
+}
+
+/* ---------- تحديث الصناديق (إظهار المبالغ) ---------- */
+function updateBoxes(){
+  boxes.forEach((box,i)=>{
+    if(!box) return;
+    const sum = selectedBets[i].reduce((a,b)=>a+b,0);
+    box.classList.toggle('selected', sum>0);
+    box.classList.remove('winner','winner-effect');
+    box.querySelector('.count').textContent = sum>0 ? sum.toLocaleString('ar-EG') : '';
+  });
+}
+
+/* ---------- عدّاد الوقت مع حركة بطيئة ---------- */
+async function startCountdown(){
+  const gameStateSnap = await db.ref('game_state').once('value');
+  let gameState = gameStateSnap.val() || {};
+  let endTime = gameState.countdown_end_time;
+
+  if (!endTime || Date.now() >= endTime) {
+    endTime = Date.now() + 30000;
+    await db.ref('game_state').set({
+      countdown_end_time: endTime,
+      winning_fruit_index: null
+    });
+  }
+
+  if (countdownInterval) clearInterval(countdownInterval);
+
+  countdownInterval = setInterval(() => {
+    const now = Date.now();
+    countdown = Math.max(0, Math.floor((endTime - now) / 1000));
+    updateCountdownDisplay();
+    if (countdown <= 0) {
+      clearInterval(countdownInterval);
+      boxes.forEach(b=>b.classList.remove('winner'));
+      startGoldFrameSpin();
+    }
+  }, 1000);
+}
+function updateCountdownDisplay(){
+  const el=document.getElementById('countdownNum');
+  if(el) el.textContent=countdown;
+}
+
+/* ---------- دوران الإطار الذهبي ---------- */
+async function startGoldFrameSpin(){
+  if(spinning) return;
+  spinning=true;
+  
+  const betsSnapshot = selectedBets.map(arr=>arr.slice());
+
+  const gameStateSnap = await db.ref('game_state').once('value');
+  let gameState = gameStateSnap.val();
+  let prizeIdx = gameState.winning_fruit_index;
+
+  if (prizeIdx === undefined || prizeIdx === null) {
+    prizeIdx = advancedRandom(weights, winHistory, selectedBets);
+    await db.ref('game_state/winning_fruit_index').set(prizeIdx);
+  }
+
+  if(!goldFrameEl){
+    goldFrameEl=document.createElement('div');
+    goldFrameEl.className='gold-frame';
+    grid.appendChild(goldFrameEl);
+  }
+
+  const boxPos=[];
+  boxes.forEach((box,i)=>{
+    if(!box) return;
+    boxPos[i]={left:box.offsetLeft-2,top:box.offsetTop-2};
+  });
+
+  let cur=0, spins=0;
+  const totalSpins = 30 + prizeIdx;
+  let speed = 50;
+  const minSpeed = 800;
+  const speedIncreaseFactor = 1.15;
+
+  function spinStep(){
+    goldFrameEl.style.left = boxPos[cur].left+'px';
+    goldFrameEl.style.top  = boxPos[cur].top+'px';
+    goldFrameEl.classList.add('active');
+
+    boxes.forEach(b=>b.classList.remove('winner'));
+    boxes[cur]?.classList.add('winner');
+
+    playMoveSound();
+
+    setTimeout(()=>goldFrameEl.classList.remove('active'), Math.max(speed-10, 50));
+
+    if(spins>=totalSpins){
+      boxes[cur]?.classList.add('winner-effect');
+      setTimeout(()=>{
+        spinning=false;
+        showResult(cur,betsSnapshot);
+      },1000);
+      return;
+    }
+    spins++;
+    cur = (cur+1) % multipliers.length;
+    
+    const progress = spins / totalSpins;
+    const easingFactor = Math.pow(progress, 2);
+    const nextSpeed = speed * (1 + (speedIncreaseFactor - 1) * easingFactor * 2);
+    speed = Math.min(nextSpeed, minSpeed);
+    
+    setTimeout(spinStep, speed);
+  }
+  spinStep();
+}
+
+/* ---------- إظهار النتيجة ---------- */
+function showResult(pos,betsSnapshot){
+  const betAmount = betsSnapshot[pos].reduce((a,b)=>a+b,0);
+  const mult = multipliers[pos];
+  const fruit = fruitEmojis[pos];
+
+  if(betAmount>0){
+    const winAmt = betAmount * mult;
+    coins += winAmt;
+
+    const totalBetInRound = betsSnapshot.reduce((s,arr)=>s+arr.reduce((a,b)=>a+b,0),0);
+    const netProfit = winAmt - totalBetInRound;
+    if(netProfit > 0) {
+      const boostedProfit = netProfit * getVIPBonus();
+      totalEarned += boostedProfit;
+      dailyProfit += netProfit;
+      updateDailyRewardDisplay();
+    }
+
+    winHistoryDetails.push({
+      fruit,
+      betAmount: totalBetInRound,
+      winAmount: winAmt,
+      time:new Date().toISOString()
+    });
+    if(winHistoryDetails.length>20) winHistoryDetails.shift();
+
+    updateLeaderboard(winAmt);
+
+    saveUserData();
+    updateCoinsDisplay();
+    playSound(true);
+    showPopup(`🎉 فزت بـ ${winAmt.toLocaleString('ar-EG')} كوين على ${fruit} ×${mult}`,'win');
+  }else{
+    playSound(false);
+    showPopup(`😞 خسرت!!  ${fruit}`,'lose');
+  }
+
+  // التحديث المحلي لشريط الفوز
+  winHistory.push(fruit);
+  if (winHistory.length > 7) winHistory.shift();
+  updateWinHistory();
+
+  setTimeout(() => {
+    updateBoxes();
+    resetBets();
+    startCountdown();
+    updateLevelInfo();
+  }, 2000);
+}
+
+/* =========== نظام الصوت الجديد والمُحسّن =========== */
+
+// هذه الدالة تقوم بتحضير الأصوات عند أول تفاعل للمستخدم مع الصفحة
+function initAudioOnUserInteraction() {
+    const allAudio = document.querySelectorAll('audio');
+    allAudio.forEach(audio => {
+        audio.play().then(() => {
+            audio.pause();
+            audio.currentTime = 0;
+        }).catch(e => {
+            // تجاهل الخطأ، فالمتصفح سيسمح بالتشغيل لاحقاً
+        });
+    });
+    // إزالة المستمع بعد أول نقرة لكي لا يتكرر
+    document.removeEventListener('click', initAudioOnUserInteraction);
+    document.removeEventListener('touchend', initAudioOnUserInteraction);
+}
+// إضافة المستمع لأول تفاعل
+document.addEventListener('click', initAudioOnUserInteraction, { once: true });
+document.addEventListener('touchend', initAudioOnUserInteraction, { once: true });
+
+
+function playSound(win) {
+  if (!soundEnabled) return;
+  try {
+    const soundToPlay = win ? winSound : loseSound;
+    soundToPlay.currentTime = 0;
+    soundToPlay.play();
+  } catch (error) {
+    console.log('تعذر تشغيل الصوت:', error);
+  }
+}
+
+function playMoveSound() {
+  if (!soundEnabled) return;
+  try {
+    moveSound.currentTime = 0;
+    moveSound.play();
+  } catch (error) {
+    console.log('تعذر تشغيل صوت الحركة:', error);
+  }
+}
+
+function playBetSound() {
+  if (!soundEnabled) return;
+  try {
+    betSound.currentTime = 0;
+    betSound.play();
+  } catch (error) {
+    console.log('تعذر تشغيل صوت الرهان:', error);
+  }
+}
+/* ===================================== */
+
+
+/* ---------- Popup ---------- */
+function showPopup(text,type){
+  popup.textContent=text;
+  popup.className=`popup ${type}`;
+  popup.style.display='block';
+  setTimeout(()=>popup.style.display='none',2000);
+}
+
+/* ---------- تحديث الرصيد ومكافأة اليوم ---------- */
+function updateCoinsDisplay(){
+  coinsEl.textContent = coins.toLocaleString('ar-EG');
+  updateBetButtonsState();
+}
+function updateDailyRewardDisplay(){
+  dailyRewardEl.textContent = dailyProfit.toLocaleString('ar-EG');
+}
+function updateBetButtonsState(){
+  betButtons.querySelectorAll('.bet-btn').forEach(btn=>{
+    const val = parseInt(btn.dataset.value);
+    btn.disabled = spinning || countdown <= 0 || (val > coins);
+  });
+}
+
+/* =========== شريط الفواكه الفائزة (JS جديد) =========== */
+function updateWinHistory() {
+    const historyLength = winHistory.length;
+    winHistoryEl.innerHTML = winHistory.map((f, index) => {
+        const isLatest = index === historyLength - 1;
+        return `<div class="${isLatest ? 'latest-fruit' : ''}">${f}</div>`;
+    }).join('');
+    winHistoryEl.scrollLeft = winHistoryEl.scrollWidth;
+}
+/* ======================================================== */
+
+/* ---------- سجل الفوز (النافذة) ---------- */
+function showHistory(){
+  const modal=document.getElementById('historyModal');
+  const list=document.getElementById('historyList');
+  const recent = winHistoryDetails.slice(-5).reverse();
+  list.innerHTML = recent.map(e=>`
+    <div class="history-entry">
+      <div class="fruit">${e.fruit}</div>
+      <div class="details">
+        <div class="bet-amount">المبلغ المراهن: ${e.betAmount.toLocaleString('ar-EG')} 🪙</div>
+        <div class="win-amount">مبلغ الفوز: ${e.winAmount.toLocaleString('ar-EG')} 🪙</div>
+        <div class="time">${new Date(e.time).toLocaleString('ar-EG')}</div>
+      </div>
+    </div>
+  `).join('');
+  modal.style.display='flex';
+}
+function closeHistory(){
+  document.getElementById('historyModal').style.display='none';
+}
+
+/* ---------- نافذة معلومات المستوى ---------- */
+function showLevelInfo(){
+  const modal=document.getElementById('levelModal');
+  const details=document.getElementById('levelDetails');
+  const cur=currentLevelInfo;
+  const next = levelThresholds.find(l=>l.min>totalEarned);
+  const remain = next ? next.min-totalEarned : 0;
+  details.innerHTML=`
+    <p>المستوى الحالي: <strong>${cur.level}</strong></p>
+    <p>صافي الأرباح الإجمالي: <strong>${totalEarned.toLocaleString('ar-EG')}</strong> 🪙</p>
+    ${next?`
+      <p>المستوى التالي: <strong>${next.level}</strong></p>
+      <p>المطلوب للترقية: <strong>${next.min.toLocaleString('ar-EG')}</strong> 🪙</p>
+      <p>المتبقي للوصول إلى المستوى التالي: <strong>${remain.toLocaleString('ar-EG')}</strong> 🪙</p>
+    `: '<p>لقد وصلت إلى أقصى مستوى. تهانينا!</p>'}
+    <p>فئات الرهان المسموح بها في هذا المستوى: <strong>${cur.allowedBets.join(', ')}</strong></p>
+  `;
+  modal.style.display='flex';
+}
+function closeLevelModal(){
+  document.getElementById('levelModal').style.display='none';
+}
+
+/* ---------- أزرار اختيار الرهان ---------- */
+betButtons.querySelectorAll('.bet-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    betValue=parseInt(btn.dataset.value);
+    betButtons.querySelectorAll('.bet-btn').forEach(b=>b.classList.remove('selected'));
+    btn.classList.add('selected');
+    updateBetButtonsState();
+  });
+});
+betButtons.querySelector('.bet-btn').classList.add('selected');
+
+/* ---------- أزرار تمرير شريط الفواكه الفائزة ---------- */
+document.querySelector('.scroll-btn.left').onclick = () => {
+  winHistoryEl.scrollBy({ left: -50, behavior: 'smooth' });
+};
+document.querySelector('.scroll-btn.right').onclick = () => {
+  winHistoryEl.scrollBy({ left: 50, behavior: 'smooth' });
+};
+
+/* ---------- إغلاق مودال عند النقر خارجه ---------- */
+document.querySelectorAll('.history-modal').forEach(modal=>{
+  modal.addEventListener('click',e=>{
+    if(e.target===modal) modal.style.display='none';
+  });
+});
+
+/* ---------- إظهار معلومات المستوى ---------- */
+document.getElementById('levelInfoBtn').addEventListener('click',showLevelInfo);
+
+/* ---------- مستويات اللعبة ---------- */
+function getLevelInfo(){
+  for(let i=levelThresholds.length-1;i>=0;i--){
+    const info = levelThresholds[i];
+    if(totalEarned >= info.min) return info;
+  }
+  return levelThresholds[0];
+}
+let currentLevelInfo = getLevelInfo();
+
+/* ---------- تحديث معلومات المستوى ---------- */
+function updateLevelInfo(){
+  currentLevelInfo = getLevelInfo();
+
+  document.getElementById('levelInfo').textContent = `المستوى: ${currentLevelInfo.level}`;
+  const progBar = document.querySelector('.progress-bar .progress');
+  if(currentLevelInfo.max===Infinity){
+    progBar.style.width='100%';
+  }else{
+    const prog = ((totalEarned-currentLevelInfo.min)/(currentLevelInfo.max-currentLevelInfo.min))*100;
+    progBar.style.width = Math.min(100,Math.max(0,prog)) + '%';
+  }
+
+  /*
+  // إزالة الكود الذي يغير الخلفية مع المستوى
+  // document.documentElement.style.setProperty('--bg-gradient', currentLevelInfo.bg);
+  */
+
+  const allowed = currentLevelInfo.allowedBets.map(String);
+  betButtons.querySelectorAll('.bet-btn').forEach(btn=>{
+    const val = btn.dataset.value;
+    if(allowed.includes(val)){
+      btn.disabled = false;
+      btn.style.display = 'inline-block';
+    }else{
+      btn.disabled = true;
+      btn.style.display = 'none';
+    }
+  });
+
+  const selectedBtn = betButtons.querySelector('.bet-btn.selected');
+  if(selectedBtn && selectedBtn.disabled){
+    const first = betButtons.querySelector('.bet-btn:not([disabled])');
+    if(first){
+      betButtons.querySelectorAll('.bet-btn').forEach(b=>b.classList.remove('selected'));
+      first.classList.add('selected');
+      betValue = parseInt(first.dataset.value);
+    }
+  }
+
+  if(previousLevel!==currentLevelInfo.level){
+    showPopup(`مبروك! وصلت إلى المستوى ${currentLevelInfo.level}`,'win');
+    previousLevel = currentLevelInfo.level;
+  }
+
+  const progressBar = document.querySelector('.progress-bar');
+  if (vipActive && Date.now() < vipExpiry) {
+    progressBar.classList.add('vip-active');
+    document.querySelectorAll('.box').forEach(box => box.classList.add('vip-active'));
+    const countdownTimer = document.querySelector('.countdown-center');
+    if (countdownTimer) countdownTimer.classList.add('vip-active');
+  } else {
+    progressBar.classList.remove('vip-active');
+    document.querySelectorAll('.box').forEach(box => box.classList.remove('vip-active'));
+    const countdownTimer = document.querySelector('.countdown-center');
+    if (countdownTimer) countdownTimer.classList.remove('vip-active');
+  }
+
+  updateBetButtonsState();
+}
+
+/* ---------- نظام صناديق الحظ ---------- */
+const giftBoxTimes = [10, 10, 10, 10, 15, 15, 20, 25];
+const giftBoxRewards = [
+  { min: 1000, max: 5000, color: '#ff6b6b' },
+  { min: 2000, max: 8000, color: '#ffa726' },
+  { min: 3000, max: 12000, color: '#ffeb3b' },
+  { min: 5000, max: 20000, color: '#66bb6a' },
+  { min: 8000, max: 35000, color: '#42a5f5' },
+  { min: 15000, max: 60000, color: '#ab47bc' },
+  { min: 25000, max: 80000, color: '#ec407a' },
+  { min: 50000, max: 150000, color: '#26c6da' }
+];
+
+function initializeGiftBoxes() {
+  const giftBoxBtn = document.getElementById('giftBoxBtn');
+  
+  giftBoxBtn.addEventListener('click', () => {
+    showGiftBoxesModal();
+  });
+  
+  setTimeout(() => {
+    if (currentGiftBox === 0 && !giftBoxInterval) {
+      startGiftBoxTimer();
+    }
+  }, 1000);
+}
+
+function showGiftBoxesModal() {
+  const existingModal = document.querySelector('.gift-box-modal');
+  if (existingModal) existingModal.remove();
+  
+  const modal = document.createElement('div');
+  modal.className = 'history-modal gift-box-modal';
+  modal.style.display = 'flex';
+  modal.innerHTML = `
+    <div class="history-content">
+      <button class="close-btn" onclick="this.parentElement.parentElement.remove()">✕</button>
+      <div class="history-header">🎁 صناديق الحظ</div>
+      <div class="gift-boxes">
+        ${giftBoxRewards.map((reward, index) => `
+          <div class="gift-box" id="giftBox-${index}" 
+               style="background: ${reward.color}"
+               onclick="openGiftBoxManually(${index})">
+            <div class="box-number">${index + 1}</div>
+            <div class="countdown" id="countdown-${index}"></div>
+          </div>
+        `).join('')}
+      </div>
+      <div style="color: #ffd700; margin-top: 15px; font-size: 0.9rem;">
+        <p>💰 الجوائز: من ${giftBoxRewards[0].min.toLocaleString('ar-EG')} إلى ${giftBoxRewards[7].max.toLocaleString('ar-EG')} كوينز!</p>
+        <p>⏰ ⏰ افتح الصناديق بالترتيب واحصل على مكافآتك!</p>
+      </div>
+    </div>
+  `;
+  
+  document.body.appendChild(modal);
+  updateGiftBoxesDisplay();
+}
+
+function updateGiftBoxesDisplay() {
+  for (let i = 0; i < 8; i++) {
+    const box = document.getElementById(`giftBox-${i}`);
+    if (!box) continue;
+    
+    if (i < currentGiftBox) {
+      box.classList.add('opened');
+      box.classList.remove('available');
+      box.style.opacity = '0.5';
+      box.style.cursor = 'not-allowed';
+    } else if (i === currentGiftBox) {
+      box.classList.add('available');
+      box.classList.remove('opened');
+      
+      if (isBoxReady) {
+        box.style.opacity = '1';
+        box.style.cursor = 'pointer';
+        box.style.boxShadow = '0 0 20px #00ff00';
+      } else {
+        box.style.opacity = '0.8';
+        box.style.cursor = 'not-allowed';
+        box.style.boxShadow = 'none';
+      }
+    } else {
+      box.classList.remove('available', 'opened');
+      box.style.opacity = '0.7';
+      box.style.cursor = 'not-allowed';
+      box.style.boxShadow = 'none';
+    }
+  }
+}
+
+function startGiftBoxTimer() {
+  if (giftBoxInterval) clearInterval(giftBoxInterval);
+  
+  const boxIndex = currentGiftBox;
+  if (boxIndex >= 8) return;
+  
+  const minutes = giftBoxTimes[boxIndex];
+  const targetTime = Date.now() + (minutes * 60 * 1000);
+  
+  isBoxReady = false;
+  
+  giftBoxInterval = setInterval(() => {
+    const now = Date.now();
+    const timeLeft = targetTime - now;
+    
+    if (timeLeft <= 0) {
+      clearInterval(giftBoxInterval);
+      isBoxReady = true;
+      
+      const countdownEl = document.getElementById(`countdown-${boxIndex}`);
+      if (countdownEl) {
+        countdownEl.textContent = 'افتح';
+        countdownEl.style.color = '#ffd700';
+        countdownEl.style.fontSize = '0.7rem';
+        countdownEl.style.fontWeight = 'bold';
+        countdownEl.style.background = 'rgba(255, 215, 0, 0.2)';
+        countdownEl.style.border = '1px solid #ffd700';
+      }
+      
+    } else {
+      const minutesLeft = Math.floor(timeLeft / (60 * 1000));
+      const secondsLeft = Math.floor((timeLeft % (60 * 1000)) / 1000);
+      
+      const countdownEl = document.getElementById(`countdown-${boxIndex}`);
+      if (countdownEl) {
+        countdownEl.textContent = `${minutesLeft}:${secondsLeft.toString().padStart(2, '0')}`;
+        countdownEl.style.color = '#ffffff';
+        countdownEl.style.fontSize = '0.6rem';
+      }
+    }
+  }, 1000);
+}
+
+let isBoxReady = false;
+
+function openGiftBox() {
+  const boxIndex = currentGiftBox;
+  if (boxIndex >= 8) return;
+  
+  const reward = giftBoxRewards[boxIndex];
+  const rewardAmount = Math.floor(Math.random() * (reward.max - reward.min + 1)) + reward.min;
+  
+  coins += rewardAmount;
+  saveUserData();
+  updateCoinsDisplay();
+  
+  showPopup(`🎉 مبروك! فزت بـ ${rewardAmount.toLocaleString('ar-EG')} ${boxIndex + 1}`, 'win');
+  
+  const box = document.getElementById(`giftBox-${boxIndex}`);
+  if (box) {
+    box.classList.add('opened');
+    box.classList.remove('available');
+    
+    const countdownEl = document.getElementById(`countdown-${boxIndex}`);
+    if (countdownEl) {
+      countdownEl.textContent = 'تم الفتح';
+      countdownEl.style.color = '#4caf50';
+      countdownEl.style.background = 'rgba(76, 175, 80, 0.2)';
+      countdownEl.style.border = '1px solid #4caf50';
+    }
+  }
+  
+  isBoxReady = false;
+  
+  currentGiftBox++;
+  lastGiftBox = currentGiftBox;
+  lastGiftTime = Date.now();
+  
+  if (currentGiftBox < 8) {
+    startGiftBoxTimer();
+  } else {
+    currentGiftBox = 0;
+    lastGiftBox = 0;
+    lastGiftTime = Date.now();
+    showPopup('🎊 تهانينا! لقد فتحت جميع الصناديق! بدأت دورة جديدة', 'win');
+    startGiftBoxTimer();
+  }
+  
+  updateGiftBoxesDisplay();
+}
+
+function openGiftBoxManually(index) {
+  if (index === currentGiftBox && isBoxReady) {
+    openGiftBox();
+  } else if (index === currentGiftBox && !isBoxReady) {
+    showPopup('⏳ الرجاء الانتظار حتى ينتهي العد التنازلي!', 'lose');
+  }
+}
+
+/* ---------- إضاءة عنوان اللعبة وتغيير الإيموجي ---------- */
+const titleEmojiEl = document.getElementById('titleEmoji');
+let emojiIdx = 0;
+setInterval(()=>{
+  titleEmojiEl.textContent = fruitEmojis[emojiIdx];
+  emojiIdx = (emojiIdx+1) % fruitEmojis.length;
+},200);
+
+/* =========== نظام VIP (مُعدّل) =========== */
+function checkVIPStatus() {
+  const now = Date.now();
+  if (vipActive && now > vipExpiry) {
+    vipActive = false;
+    vipExpiry = 0;
+    saveUserData(); // حفظ الحالة الجديدة عند انتهاء الصلاحية
+    updateVIPDisplay();
+    showPopup('انتهت صلاحية الVIP الخاص بك', 'lose');
+  }
+  return vipActive;
+}
+
+function updateVIPDisplay() {
+  const vipBtns = document.querySelectorAll('.vip-btn');
+  const vipDisplay = document.getElementById('vipDisplay');
+  const vipTimer = document.getElementById('vipTimer');
+  
+  if (checkVIPStatus()) {
+    vipBtns.forEach(btn => btn.classList.add('active'));
+    vipDisplay.style.display = 'block';
+    
+    const timeLeft = vipExpiry - Date.now();
+    const days = Math.floor(timeLeft / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((timeLeft % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const minutes = Math.floor((timeLeft % (1000 * 60 * 60)) / (1000 * 60));
+    
+    vipTimer.textContent = `${days} يوم ${hours} ساعة ${minutes} دقيقة`;
+  } else {
+    vipBtns.forEach(btn => btn.classList.remove('active'));
+    vipDisplay.style.display = 'none';
+  }
+  
+  updateLevelInfo();
+}
+
+function purchaseVIP(days, cost) {
+  if (coins < cost) {
+    showPopup('رصيدك غير كافي!', 'lose');
+    return;
+  }
+  
+  if (vipActive && Date.now() < vipExpiry) {
+    showPopup('الVIP مفعل بالفعل!', 'win');
+    return;
+  }
+  
+  // تحديث القيم المحلية أولاً
+  coins -= cost;
+  vipActive = true;
+  vipExpiry = Date.now() + (days * 24 * 60 * 60 * 1000);
+  
+  // حفظ البيانات المحدثة (بما في ذلك حالة الـ VIP)
+  saveUserData();
+  
+  // تحديث الواجهة وعرض الرسالة
+  updateCoinsDisplay();
+  updateVIPDisplay();
+  showPopup(`تم تفعيل الVIP لمدة ${days} يوم! +10% تسريع الترقية`, 'win');
+}
+
+function getVIPBonus() {
+  return checkVIPStatus() ? 1.1 : 1;
+}
+/* ======================================================== */
+
+document.getElementById('vip1DayBtn').addEventListener('click', () => purchaseVIP(1, 500000));
+document.getElementById('vip3DaysBtn').addEventListener('click', () => purchaseVIP(3, 1400000));
+document.getElementById('vip7DaysBtn').addEventListener('click', () => purchaseVIP(7, 2800000));
+document.getElementById('vipMonthBtn').addEventListener('click', () => purchaseVIP(30, 11000000));
+
+document.querySelectorAll('.recharge-btn.soon').forEach(btn => {
+  btn.addEventListener('click', () => {
+    showPopup('هذه الميزة متوفرة قريباً!', 'win');
+  });
+});
+
+/* ---------- تهيئة اللعبة عند تحميل الصفحة ---------- */
+function initializeGame() {
+  createGrid();
+  updateCoinsDisplay();
+  updateDailyRewardDisplay();
+  updateLevelInfo();
+  updateVIPDisplay();
+  startCountdown();
+  initializeGiftBoxes();
+}
+
+const currentUserId = localStorage.getItem(STORAGE_KEYS.currentUserId);
+if (currentUserId) {
+  (async () => {
+    const userSnap = await db.ref('users/' + currentUserId).once('value');
+    let user = userSnap.val();
+    if (user) {
+      // لم نعد بحاجة للتحقق من انتهاء الصلاحية هنا عند التحميل
+      // await checkTempIdExpiry(user);
+      const finalUserSnap = await db.ref('users/' + currentUserId).once('value');
+      const finalUser = finalUserSnap.val();
+
+      currentUser = finalUser;
+      loadUserData(finalUser);
+      
+      // لم نعد بحاجة لتشغيل المدقق من طرف المتصفح
+      // startTempIdExpiryChecker(); 
+      
+      // إظهار واجهة اللعبة بعد تحميل بيانات المستخدم
+      document.getElementById('gameContainer').style.display = 'block';
+      showPopup(`مرحباً بعودتك، ${finalUser.username}!`, 'win');
+      initializeGame();
+
+      db.ref('users/' + currentUser.id).on('value', (snap) => {
+        const updatedUser = snap.val();
+        if (updatedUser) {
+          loadUserData(updatedUser);
+          updateCoinsDisplay();
+          updateDailyRewardDisplay();
+          updateLevelInfo();
+          updateVIPDisplay();
+        }
+      });
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.currentUserId);
+      document.getElementById('loginModal').style.display = 'flex';
+    }
+  })();
+} else {
+  // إذا لم يكن هناك مستخدم مسجل، أظهر نافذة تسجيل الدخول فقط
+  document.getElementById('loginModal').style.display = 'flex';
+}
+
+setInterval(() => {
+  if (vipActive && Date.now() < vipExpiry) {
+    updateVIPDisplay();
+  }
+}, 60000);
+
+window.addEventListener('load', () => {
+  if (!giftBoxInterval) {
+    startGiftBoxTimer();
+  }
+});
+
+const savedLastBox = localStorage.getItem('lastGiftBox');
+const savedLastTime = localStorage.getItem('lastGiftTime');
+
+if (savedLastBox !== null && savedLastTime !== null) {
+  lastGiftBox = parseInt(savedLastBox);
+  lastGiftTime = parseInt(savedLastTime);
+  
+  const now = Date.now();
+  const timeDiff = now - lastGiftTime;
+  const boxIndex = lastGiftBox;
+  
+  if (boxIndex < 8 && timeDiff < giftBoxTimes[boxIndex] * 60 * 1000) {
+    currentGiftBox = boxIndex;
+    startGiftBoxTimer();
+  } else if (boxIndex < 8) {
+    currentGiftBox = boxIndex;
+    openGiftBox();
+  } else {
+    currentGiftBox = 0;
+    lastGiftBox = 0;
+    lastGiftTime = Date.now();
+    localStorage.setItem('lastGiftBox', 0);
+    localStorage.setItem('lastGiftTime', lastGiftTime);
+    startGiftBoxTimer();
+  }
+} else {
+  currentGiftBox = 0;
+  lastGiftTime = Date.now();
+  localStorage.setItem('lastGiftTime', lastGiftTime);
+  localStorage.setItem('lastGiftBox', 0);
+  startGiftBoxTimer();
+}
+
+/* ---------- وظائف الإعدادات الجديدة ---------- */
+function showSettings() {
+  const modal = document.getElementById('settingsModal');
+  const toggle = document.getElementById('soundToggle');
+  toggle.checked = soundEnabled;
+  updateUserNameDisplay();
+  modal.style.display = 'flex';
+}
+
+
+// =======================================================================
+// ========== التعديل الرئيسي: إيقاف المدقق من طرف المتصفح ==========
+// =======================================================================
+let tempIdCheckInterval = null; // متغير لتخزين المدقق
+
+/**
+ * [ملغي] هذه الدالة كانت مسؤولة عن التحقق من انتهاء صلاحية الـ ID من طرف المتصفح.
+ * تم إلغاء هذا الأسلوب لأنه غير موثوق (لا يعمل إذا أغلق المستخدم المتصفح).
+ * تم استبدال هذه الوظيفة بـ Firebase Cloud Function تعمل على الخادم لضمان الموثوقية.
+ */
+function startTempIdExpiryChecker() {
+    // تم إيقاف المنطق القديم الذي كان هنا
+    if (tempIdCheckInterval) {
+        clearInterval(tempIdCheckInterval);
+    }
+    console.log("Client-side temp ID checker is now disabled. The server-side Cloud Function is responsible for cleanup.");
+    // لا يتم عمل أي شيء هنا الآن.
+}
+// =======================================================================
+
+function updateUserNameDisplay() {
+  const userNameDisplay = document.getElementById('userNameDisplay');
+  const userIdDisplay = document.getElementById('userIdDisplay');
+  if (currentUser) {
+    userNameDisplay.textContent = `اسم المستخدم: ${currentUser.username}`;
+    userIdDisplay.textContent = `ID: ${currentUser.displayId}`;
+    userNameDisplay.style.display = 'block';
+
+    // -- الكود الجديد للتحقق من الـ ID المؤقت --
+    const hasActiveTempId = currentUser.tempIdExpiry && Date.now() < currentUser.tempIdExpiry;
+    if (hasActiveTempId) {
+      userIdDisplay.classList.add('temporary-id-active');
+    } else {
+      userIdDisplay.classList.remove('temporary-id-active');
+    }
+    // ------------------------------------
+
+  } else {
+    userNameDisplay.textContent = 'اسم المستخدم: غير معروف';
+    userIdDisplay.textContent = 'ID: ';
+    userNameDisplay.style.display = 'block';
+    userIdDisplay.classList.remove('temporary-id-active'); // تأكد من إزالته عند تسجيل الخروج
+  }
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').style.display = 'none';
+}
+
+document.getElementById('soundToggle').addEventListener('change', (e) => {
+  soundEnabled = e.target.checked;
+  saveUserData();
+  showPopup(soundEnabled ? 'تم تفعيل الصوت' : 'تم تعطيل الصوت', 'win');
+});
+
+document.getElementById('settingsBtn').addEventListener('click', showSettings);
+
+/* =========== وظيفة تسجيل الخروج (مُعدّلة) =========== */
+function resetUIForLogout() {
+    // إخفاء واجهة اللعبة
+    document.getElementById('gameContainer').style.display = 'none';
+    
+    // إخفاء جميع النوافذ المنبثقة
+    document.querySelectorAll('.history-modal').forEach(modal => {
+        modal.style.display = 'none';
+    });
+    // إظهار نافذة تسجيل الدخول
+    document.getElementById('loginModal').style.display = 'flex';
+    
+    // إعادة تعيين بعض عناصر الواجهة الرئيسية
+    document.getElementById('coins').textContent = '0';
+    document.getElementById('dailyReward').textContent = '0';
+    document.getElementById('levelInfo').textContent = 'المستوى: 1';
+    document.querySelector('.progress-bar .progress').style.width = '0%';
+    winHistoryEl.innerHTML = ''; // مسح شريط الفائزين
+}
+
+document.getElementById('logoutBtn').addEventListener('click', () => {
+    // تسجيل الخروج من Firebase (احتياطي)
+    firebase.auth().signOut().catch(error => {
+        console.warn("Firebase sign out error:", error);
+    });
+
+    // حذف بيانات المستخدم من التخزين المحلي
+    localStorage.removeItem(STORAGE_KEYS.currentUserId);
+    currentUser = null;
+
+    // إعادة تعيين الواجهة بدلاً من إعادة تحميل الصفحة
+    resetUIForLogout();
+
+    showPopup('تم تسجيل الخروج بنجاح!', 'win');
+});
+/* ======================================================== */
+
+/* =========== زر التحويل الجديد (مُعدّل) =========== */
+document.getElementById('transferBtn').addEventListener('click', () => {
+  closeTransfersModal(); // إغلاق نافذة السجل أولاً
+  document.getElementById('transferModal').style.display = 'flex'; // فتح نافذة التحويل
+});
+/* ======================================================== */
+
+
+function closeTransferModal() {
+  document.getElementById('transferModal').style.display = 'none';
+}
+
+async function performTransfer() {
+    const recipientDisplayId = document.getElementById('recipientId').value.trim();
+    const amount = parseInt(document.getElementById('transferAmount').value.trim());
+
+    if (!recipientDisplayId || isNaN(amount) || amount <= 0) {
+        showPopup('الرجاء إدخال ID صالح ومبلغ إيجابي!', 'lose');
+        return;
+    }
+    if (amount > coins) {
+        showPopup('رصيدك غير كافي!', 'lose');
+        return;
+    }
+    if (recipientDisplayId == currentUser.displayId) {
+        showPopup('لا يمكن تحويل الأموال إلى نفس الحساب!', 'lose');
+        return;
+    }
+
+    try { 
+        const recipientIdSnap = await db.ref('displayIds/' + recipientDisplayId).once('value');
+        if (!recipientIdSnap.exists()) {
+            showPopup('ID المستلم غير موجود!', 'lose');
+            return;
+        }
+        const recipientPermanentId = recipientIdSnap.val();
+
+        const recipientSnap = await db.ref('users/' + recipientPermanentId).once('value');
+        const recipient = recipientSnap.val();
+        
+        if (!recipient) { 
+            showPopup('خطأ: لم يتم العثور على بيانات حساب المستلم!', 'lose');
+            return;
+        }
+
+        const receivedAmount = amount / 2;
+
+        const updates = {};
+        updates[`users/${currentUser.id}/coins`] = coins - amount;
+        updates[`users/${recipientPermanentId}/coins`] = (recipient.coins || 0) + receivedAmount;
+
+        const timestamp = new Date().toISOString();
+        const transferData = {
+            toId: recipient.displayId,
+            toUsername: recipient.username || 'غير معروف',
+            amount,
+            timestamp
+        };
+        const updatedSentTransfers = (sentTransfers || []).concat(transferData);
+        updates[`users/${currentUser.id}/sentTransfers`] = updatedSentTransfers;
+
+        const receivedData = {
+            fromId: currentUser.displayId,
+            fromUsername: currentUser.username || 'غير معروف',
+            amount: receivedAmount,
+            timestamp
+        };
+        const recipientReceived = (recipient.receivedTransfers || []).concat(receivedData);
+        updates[`users/${recipientPermanentId}/receivedTransfers`] = recipientReceived;
+
+        await db.ref().update(updates);
+        
+        closeTransferModal();
+        showPopup(`تم تحويل ${amount.toLocaleString('ar-EG')} كوينز بنجاح!`, 'win');
+
+    } catch (error) {
+        console.error("خطأ في عملية التحويل:", error);
+        showPopup('حدث خطأ غير متوقع أثناء التحويل. حاول مرة أخرى.', 'lose');
+    }
+}
+
+
+/* ---------- وظائف المتجر الجديدة ---------- */
+function showStore() {
+  document.getElementById('storeModal').style.display = 'flex';
+  showStoreTab('vip');
+}
+
+function closeStore() {
+  document.getElementById('storeModal').style.display = 'none';
+}
+
+function showStoreTab(tab) {
+  document.getElementById('vipStoreContent').style.display = 'none';
+  document.getElementById('coinsStoreContent').style.display = 'none';
+  document.getElementById('idStoreContent').style.display = 'none';
+
+  const tabButtons = document.querySelectorAll('#storeModal .tab-btn');
+  tabButtons.forEach(btn => btn.classList.remove('active'));
+
+  if (tab === 'vip') {
+    document.getElementById('vipStoreContent').style.display = 'block';
+    document.querySelector('#storeModal .tab-btn[onclick*="vip"]').classList.add('active');
+  } else if (tab === 'coins') {
+    document.getElementById('coinsStoreContent').style.display = 'block';
+    document.querySelector('#storeModal .tab-btn[onclick*="coins"]').classList.add('active');
+  } else if (tab === 'id') {
+    document.getElementById('idStoreContent').style.display = 'block';
+    document.querySelector('#storeModal .tab-btn[onclick*="id"]').classList.add('active');
+  }
+}
+
+async function purchaseTemporaryId() {
+    const cost = 10000000;
+    const newId = parseInt(document.getElementById('tempIdInput').value.trim());
+
+    if (!currentUser) {
+        showPopup('يجب تسجيل الدخول أولاً!', 'lose');
+        return;
+    }
+    if (isNaN(newId) || newId < 1) {
+        showPopup('الرجاء إدخال ID صالح (رقم موجب)!', 'lose');
+        return;
+    }
+    if (currentUser.coins < cost) {
+        showPopup('رصيدك غير كافي!', 'lose');
+        return;
+    }
+    if (newId === currentUser.displayId) {
+        showPopup('هذا هو الـ ID الحالي الخاص بك!', 'lose');
+        return;
+    }
+
+    const idSnap = await db.ref('displayIds/' + newId).once('value');
+    if (idSnap.exists()) {
+        showPopup('هذا الـ ID مستخدم بالفعل!', 'lose');
+        return;
+    }
+
+    const updates = {};
+    const expiryTime = Date.now() + (1 * 24 * 60 * 60 * 1000);
+
+    updates[`/displayIds/${currentUser.displayId}`] = null;
+    updates[`/displayIds/${newId}`] = currentUser.id;
+    updates[`/users/${currentUser.id}/coins`] = currentUser.coins - cost;
+    updates[`/users/${currentUser.id}/displayId`] = newId;
+    updates[`/users/${currentUser.id}/tempIdExpiry`] = expiryTime;
+
+    try {
+        await db.ref().update(updates);
+        showPopup(`تم شراء الـ ID ${newId} بنجاح لمدة يوم واحد!`, 'win');
+        closeStore();
+    } catch (error) {
+        showPopup('حدث خطأ أثناء الشراء. الرجاء المحاولة مرة أخرى.', 'lose');
+        console.error("Error purchasing ID:", error);
+    }
+}
+
+
+document.getElementById('storeBtn').addEventListener('click', showStore);
+
+function resetBets(){
+  selectedBets = Array(multipliers.length).fill(0).map(()=>[]);
+  updateBoxes();
+}
+
+/* ---------- نسخ الـ ID ---------- */
+function copyUserId() {
+  if (currentUser && currentUser.displayId) {
+    navigator.clipboard.writeText(currentUser.displayId);
+    showPopup('تم نسخ الـ ID!', 'win');
+  }
+}
+
+/* =========== وظائف نافذة التحويلات (مُعدّلة) =========== */
+function showTransfers() {
+  document.getElementById('transfersModal').style.display = 'flex';
+  showTab('sent');
+}
+
+function closeTransfersModal() {
+  document.getElementById('transfersModal').style.display = 'none';
+}
+
+function showTab(tab) {
+  const sentBtn = document.querySelector('#transfersModal .tab-btn:nth-child(1)');
+  const receivedBtn = document.querySelector('#transfersModal .tab-btn:nth-child(2)');
+  const sentTab = document.getElementById('sentTab');
+  const receivedTab = document.getElementById('receivedTab');
+
+  if (tab === 'sent') {
+    sentBtn.classList.add('active');
+    receivedBtn.classList.remove('active');
+    sentTab.style.display = 'block';
+    receivedTab.style.display = 'none';
+    updateTransfersDisplay('sent');
+  } else {
+    sentBtn.classList.remove('active');
+    receivedBtn.classList.add('active');
+    sentTab.style.display = 'none';
+    receivedTab.style.display = 'block';
+    updateTransfersDisplay('received');
+  }
+}
+
+function updateTransfersDisplay(tab) {
+    const contentEl = document.getElementById(`${tab}Tab`);
+    const transfers = tab === 'sent' ? sentTransfers : receivedTransfers;
+
+    if (!transfers || transfers.length === 0) {
+        contentEl.innerHTML = '<p style="color:#ffd700; text-align:center;">لا توجد تحويلات بعد.</p>';
+    } else {
+        const nameLabel = tab === 'sent' ? 'إلى المستلم' : 'من المرسل';
+        contentEl.innerHTML = transfers.slice().reverse().map(t => `
+            <div class="transfer-entry">
+                <p>${nameLabel}: ${tab === 'sent' ? t.toUsername : t.fromUsername}</p>
+                <p>ID: ${tab === 'sent' ? t.toId : t.fromId}</p>
+                <p>المبلغ: ${t.amount.toLocaleString('ar-EG')} 🪙</p>
+                <p class="time">${new Date(t.timestamp).toLocaleString('ar-EG')}</p>
+            </div>
+        `).join('');
+    }
+}
+/* ======================================================== */
+
+document.getElementById('transfersBtn').addEventListener('click', showTransfers);
+
+
+/* ======================================================== */
+/* ===========   نظام المكالمات الصوتية الجماعية   =========== */
+/* ======================================================== */
+
+// متغيرات لتخزين حالة المكالمة
+let localStream;
+let peerConnections = {};
+let isMuted = false;
+const callId = 'global_fruit_game_call'; // اسم الغرفة، يمكن أن يكون ثابتًا للعبة كلها
+
+// إعداد خوادم STUN (ضرورية لمساعدة الأجهزة على إيجاد بعضها عبر الشبكات)
+const configuration = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ]
+};
+
+// عناصر واجهة المستخدم للمكالمة
+let callUiContainer = null;
+
+// عند الضغط على زر المكالمة
+document.getElementById('groupCallBtn').addEventListener('click', () => {
+  const btn = document.getElementById('groupCallBtn');
+  if (btn.classList.contains('in-call')) {
+    leaveCall();
+  } else {
+    joinCall();
+  }
+});
+
+
+// 1. الانضمام إلى المكالمة
+async function joinCall() {
+  if (!currentUser) {
+    showPopup('يجب تسجيل الدخول أولاً!', 'lose');
+    return;
+  }
+  
+  try {
+    // طلب الوصول إلى الميكروفون
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    
+    const callRef = db.ref(`calls/${callId}`);
+    const myRef = callRef.child('members').child(currentUser.id);
+    
+    // إضافة معلوماتي إلى غرفة الاتصال في Firebase
+    await myRef.set({ username: currentUser.username, displayId: currentUser.displayId });
+    
+    // عند انقطاع الاتصال، يتم حذف بياناتي تلقائيًا
+    myRef.onDisconnect().remove();
+    
+    showCallUI(); // عرض واجهة المكالمة
+    
+    // الاستماع لانضمام أعضاء جدد
+    callRef.child('members').on('child_added', snapshot => {
+      const newMemberId = snapshot.key;
+      if (newMemberId !== currentUser.id) {
+        console.log(`عضو جديد انضم: ${newMemberId}. بدء الاتصال...`);
+        createPeerConnection(newMemberId, true); // أنا من يبدأ الاتصال (أرسل عرض)
+      }
+    });
+
+    // الاستماع لمغادرة الأعضاء
+    callRef.child('members').on('child_removed', snapshot => {
+      const memberId = snapshot.key;
+      if (peerConnections[memberId]) {
+        console.log(`عضو غادر: ${memberId}. إغلاق الاتصال.`);
+        peerConnections[memberId].close();
+        delete peerConnections[memberId];
+        updateCallParticipants();
+      }
+    });
+    
+    // الاستماع لإشارات WebRTC (offers, answers, candidates)
+    db.ref(`calls/${callId}/signals/${currentUser.id}`).on('value', async snapshot => {
+      if (snapshot.exists()) {
+        const signalData = snapshot.val();
+        const fromId = signalData.from;
+        
+        if (!peerConnections[fromId]) {
+          createPeerConnection(fromId, false); // تم الاتصال بي (أستقبل عرض)
+        }
+        
+        const pc = peerConnections[fromId];
+        
+        if (signalData.offer && pc.signalingState !== 'stable') {
+          console.log(`استلام عرض من ${fromId}`);
+          await pc.setRemoteDescription(new RTCSessionDescription(signalData.offer));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          // إرسال الرد
+          db.ref(`calls/${callId}/signals/${fromId}`).set({ from: currentUser.id, answer: pc.localDescription });
+        } else if (signalData.answer) {
+          console.log(`استلام رد من ${fromId}`);
+          await pc.setRemoteDescription(new RTCSessionDescription(signalData.answer));
+        } else if (signalData.candidate) {
+          console.log(`استلام ICE candidate من ${fromId}`);
+          await pc.addIceCandidate(new RTCIceCandidate(signalData.candidate));
+        }
+        
+        // حذف الإشارة بعد معالجتها
+        db.ref(`calls/${callId}/signals/${currentUser.id}`).remove();
+      }
+    });
+
+  } catch (error) {
+    console.error("خطأ في بدء المكالمة:", error);
+    showPopup('لا يمكن الوصول إلى الميكروفون. الرجاء السماح بالوصول.', 'lose');
+  }
+}
+
+// 2. إنشاء اتصال مع مستخدم آخر
+function createPeerConnection(partnerId, isInitiator) {
+  const pc = new RTCPeerConnection(configuration);
+  peerConnections[partnerId] = pc;
+  
+  // إضافة مسار الصوت الخاص بي إلى الاتصال ليسمعني الطرف الآخر
+  localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+  
+  // عندما يرسل الطرف الآخر مسار الصوت الخاص به
+  pc.ontrack = (event) => {
+    console.log(`استلام مسار صوتي من ${partnerId}`);
+    const remoteAudio = document.createElement('audio');
+    remoteAudio.autoplay = true;
+    remoteAudio.srcObject = event.streams[0];
+    document.body.appendChild(remoteAudio); // يجب إضافته للصفحة ليعمل
+  };
+
+  // إرسال معلومات الشبكة (ICE candidates) للطرف الآخر عبر Firebase
+  pc.onicecandidate = (event) => {
+    if (event.candidate) {
+      db.ref(`calls/${callId}/signals/${partnerId}`).set({ from: currentUser.id, candidate: event.candidate.toJSON() });
+    }
+  };
+  
+  // إذا كنت أنا من يبدأ الاتصال، أقوم بإنشاء "عرض" وإرساله
+  if (isInitiator) {
+    pc.onnegotiationneeded = async () => {
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        db.ref(`calls/${callId}/signals/${partnerId}`).set({ from: currentUser.id, offer: pc.localDescription });
+        console.log(`إرسال عرض إلى ${partnerId}`);
+      } catch (err) {
+        console.error("خطأ في إنشاء العرض:", err);
+      }
+    };
+  }
+  
+  updateCallParticipants();
+}
+
+// 3. مغادرة المكالمة
+function leaveCall() {
+  const callRef = db.ref(`calls/${callId}`);
+  
+  // إيقاف مسار الصوت (إطفاء الميكروفون)
+  if (localStream) {
+    localStream.getTracks().forEach(track => track.stop());
+  }
+  localStream = null;
+
+  // إغلاق جميع الاتصالات
+  for (const id in peerConnections) {
+    peerConnections[id].close();
+  }
+  peerConnections = {};
+
+  // إزالة بياناتي من Firebase
+  callRef.child('members').child(currentUser.id).remove();
+  callRef.child('signals').child(currentUser.id).remove();
+  
+  // إيقاف الاستماع للتغييرات
+  callRef.child('members').off();
+  db.ref(`calls/${callId}/signals/${currentUser.id}`).off();
+  
+  hideCallUI(); // إخفاء واجهة المكالمة
+  showPopup('لقد غادرت المكالمة', 'win');
+}
+
+// 4. واجهة المستخدم الخاصة بالمكالمة
+function showCallUI() {
+    const btn = document.getElementById('groupCallBtn');
+    btn.textContent = '❌ مغادرة المكالمة';
+    btn.style.background = '#e74c3c';
+    btn.classList.add('in-call');
+    closeSettings(); // إغلاق نافذة الإعدادات
+
+    // إنشاء حاوية لواجهة المكالمة إذا لم تكن موجودة
+    if (!callUiContainer) {
+        callUiContainer = document.createElement('div');
+        callUiContainer.id = 'callUiContainer';
+        callUiContainer.style.cssText = `
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #ffd700;
+            border-radius: 10px;
+            padding: 10px 15px;
+            z-index: 5000;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        `;
+        document.body.appendChild(callUiContainer);
+    }
+    callUiContainer.style.display = 'flex';
+    updateCallParticipants();
+}
+
+function hideCallUI() {
+    const btn = document.getElementById('groupCallBtn');
+    btn.textContent = '📞 مكالمة صوتية جماعية';
+    btn.style.background = '#8e44ad';
+    btn.classList.remove('in-call');
+
+    if (callUiContainer) {
+        callUiContainer.style.display = 'none';
+    }
+}
+
+// تحديث قائمة المشاركين في واجهة المكالمة
+function updateCallParticipants() {
+    if (!callUiContainer) return;
+
+    const participantCount = Object.keys(peerConnections).length + 1; // +1 هو أنا
+    
+    callUiContainer.innerHTML = `
+        <span style="color: #ffd700;">
+            <span style="font-size: 1.5rem; vertical-align: middle;">🎙️</span> 
+            المشاركون: ${participantCount}
+        </span>
+        <button id="muteBtn" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">
+            ${isMuted ? '🔇' : '🎤'}
+        </button>
+    `;
+    
+    // إضافة وظيفة زر كتم الصوت
+    document.getElementById('muteBtn').onclick = toggleMute;
+}
+
+// وظيفة كتم/إلغاء كتم الصوت
+function toggleMute() {
+    if (!localStream) return;
+    isMuted = !isMuted;
+    localStream.getAudioTracks()[0].enabled = !isMuted;
+    
+    // تحديث شكل الزر
+    const muteBtn = document.getElementById('muteBtn');
+    if (muteBtn) {
+        muteBtn.innerHTML = isMuted ? '🔇' : '🎤';
+    }
+}
+</script>
+
+
+</body>
+</html>
